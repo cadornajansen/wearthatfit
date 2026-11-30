@@ -4,6 +4,28 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+  --color-rack-blue: #2225e9;
+  --animate-ink-reveal: ink-reveal 1s cubic-bezier(.35, 0, .3, 1) both;
+  --animate-surface-fade: surface-fade 1s linear both;
+  --animate-portrait-loop: portrait-loop 52s linear infinite;
+
+  @keyframes portrait-loop {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+
+  @keyframes surface-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes ink-reveal {
+    from { opacity: 0.46; }
+    to { opacity: 1; }
+  }
+}
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
@@ -127,6 +149,6 @@
     cursor: pointer;
     }
   html {
-    @apply font-sans;
+    @apply scroll-pt-20 font-sans sm:scroll-pt-16;
     }
 }
