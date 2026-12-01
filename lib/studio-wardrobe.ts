@@ -34,7 +34,7 @@ function formalPiece(id: string, name: string, slot: Slot): Garment {
   }
 }
 
-const legacyWardrobe: Garment[] = [
+export const legacyWardrobe: Garment[] = [
   sheetPiece("graphic-tee", "Graphic tee", "top", 0),
   sheetPiece("cobalt-long-sleeve", "Cobalt long sleeve", "top", 1),
   sheetPiece("knit-polo", "Knit polo", "top", 2),
