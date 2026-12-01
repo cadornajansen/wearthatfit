@@ -4,7 +4,7 @@ import { siteName } from "@/lib/site-metadata"
 import { WardrobeIcon } from "@/components/wardrobe-icon"
 import Link from "next/link"
 import { Maximize } from "lucide-react"
-import type { ReactElement, Ref } from "react"
+import { useState, type ReactElement, type Ref } from "react"
 import { MobileMenu } from "@/components/mobile-menu"
 import { StudioAccountControls } from "@/components/studio-account-controls"
 import { ProfileSetupDialog } from "@/components/profile-setup-dialog"
@@ -20,16 +20,20 @@ const studioLinks = [
 export function WorkspaceHeader({
   activePath,
   profile,
+  showOnboarding = true,
   headerHidden = false,
   onHide,
   hideButton,
 }: {
   activePath?: (typeof studioLinks)[number][1]
   profile: WorkspaceProfile | null
+  showOnboarding?: boolean
   headerHidden?: boolean
   onHide?: () => void
   hideButton?: Ref<HTMLButtonElement>
 }): ReactElement {
+  // Upload can refresh this page after consuming its one-time entry URL.
+  const [showOnboardingOnEntry] = useState(showOnboarding)
   return (
     <header
       inert={headerHidden}
@@ -127,12 +131,8 @@ export function WorkspaceHeader({
           </div>
         </div>
       </div>
-      {profile?.setup && (
-        <ProfileSetupDialog
-          key={profile.handle}
-          currentHandle={profile.handle}
-          profile={profile.setup}
-        />
+      {showOnboardingOnEntry && showOnboarding && profile && (
+        <ProfileSetupDialog profile={profile} />
       )}
     </header>
   )

@@ -1,6 +1,6 @@
 import { authenticated, InputError, jsonBody } from "@/lib/backend/http"
 import { checked, database, uuid } from "@/lib/backend/store"
-import { prepareAccount } from "@/lib/backend/studio"
+import { workspaceProfile } from "@/lib/backend/studio"
 import { hasUploadAgreement } from "@/lib/backend/auth"
 import { after } from "next/server"
 import { processNextJob } from "@/lib/backend/process-job"
@@ -28,7 +28,7 @@ export async function POST(request: Request): Promise<Response> {
     )
     if (![limit, budget, cost].every((n) => Number.isSafeInteger(n) && n > 0))
       throw new InputError("AI processing has not been enabled", 503)
-    await prepareAccount(user)
+    await workspaceProfile(user)
     const result = await database().rpc("enqueue_studio_job", {
       p_owner: user.id,
       p_key: requestKey,

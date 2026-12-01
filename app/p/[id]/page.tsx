@@ -31,12 +31,7 @@ export default async function Post({
   const parent = post.parent_post_id && (await livePost(post.parent_post_id))
   return (
     <main className="mx-auto max-w-2xl space-y-5 px-5 py-10">
-      {account?.setup && (
-        <ProfileSetupDialog
-          profile={account.setup}
-          currentHandle={account.handle}
-        />
-      )}
+      {account && <ProfileSetupDialog profile={account} />}
       <Link href="/discover">← Discover</Link>
       <Image
         unoptimized

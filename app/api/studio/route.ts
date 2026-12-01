@@ -6,8 +6,9 @@ import {
   asGarment,
   catalogGarment,
   livePost,
-  prepareAccount,
+  workspaceProfile,
 } from "@/lib/backend/studio"
+import { studioWardrobe } from "@/lib/studio-wardrobe"
 import { checked, database, uuid } from "@/lib/backend/store"
 import type { Candidate, PieceDetails, MoodFields } from "@/lib/backend/types"
 
@@ -51,6 +52,23 @@ export async function POST(request: Request): Promise<Response> {
     const db = database()
     const owner = user.id
     switch (body.action) {
+      case "wardrobeStart": {
+        const { choice } = body
+        if (choice !== "upload" && choice !== "samples" && choice !== "skip")
+          throw new InputError("Choose how to start your wardrobe.")
+        const samples = choice === "samples" ? studioWardrobe : []
+        const { error } = await db.rpc("start_wardrobe", {
+          p_owner: owner,
+          p_samples: samples.map(({ id, name, slot, style }) => ({
+            catalog_key: id,
+            name,
+            slot,
+            style,
+          })),
+        })
+        if (error) throw error
+        break
+      }
       case "acceptUploadTerms": {
         if (body.agree !== true)
           throw new InputError("Confirm the upload terms to continue.")
@@ -236,7 +254,7 @@ export async function POST(request: Request): Promise<Response> {
         break
       }
       case "bookmark": {
-        await prepareAccount(user)
+        await workspaceProfile(user)
         const post = id(body.post)
         if (!(await livePost(post)))
           throw new InputError("Post is unavailable", 404)

@@ -1,46 +1,95 @@
 "use client"
 
-import { Dialog } from "@base-ui/react/dialog"
 import { usePathname, useRouter } from "next/navigation"
 import { useState, type ReactElement } from "react"
 import { ProfileForm } from "@/components/creator-profile-editor"
-import type { ProfileFields } from "@/lib/backend/types"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  useWardrobeStart,
+  WardrobeStartChoices,
+} from "@/components/wardrobe-start-choices"
+import type { WorkspaceProfile } from "@/lib/backend/types"
 
 export function ProfileSetupDialog({
   profile,
-  currentHandle,
 }: {
-  profile: ProfileFields
-  currentHandle: string
-}): ReactElement {
+  profile: WorkspaceProfile
+}): ReactElement | null {
   const [open, setOpen] = useState(true)
+  const [profileSaved, setProfileSaved] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
-  function saved(handle: string): void {
+  const starter = useWardrobeStart((choice) => {
     setOpen(false)
-    if (pathname === "/u/" + currentHandle && handle !== currentHandle)
-      router.replace("/u/" + handle)
+    if (choice === "skip") router.refresh()
+  })
+  const fields = profileSaved ? null : profile.setup
+
+  function saved(handle: string): void {
+    if (pathname === "/u/" + profile.handle && handle !== profile.handle) {
+      window.location.replace("/u/" + handle)
+      return
+    }
+    setProfileSaved(true)
     router.refresh()
   }
+
+  function dismiss(): void {
+    if (fields) setOpen(false)
+    else void starter.choose("skip")
+  }
+
+  if (!fields && !profile.wardrobeOnboardingPending) return null
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px]" />
-        <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(24rem,92vw)] -translate-1/2 overflow-y-auto rounded-3xl bg-[#fafaf8] p-6 text-neutral-900 shadow-2xl outline-none data-starting-style:scale-95 data-starting-style:opacity-0 motion-safe:transition-[scale,opacity] motion-safe:duration-200">
-          <Dialog.Title className="text-2xl font-semibold tracking-tight">
-            Set up your profile
-          </Dialog.Title>
-          <Dialog.Description className="mt-1 text-sm text-neutral-600">
-            Choose the name and handle that appear on your looks.
-          </Dialog.Description>
-          <ProfileForm
-            profile={profile}
-            onSaved={saved}
-            onCancel={() => setOpen(false)}
-            cancelLabel="Later"
-          />
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      key={fields ? "profile" : "wardrobe"}
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) dismiss()
+      }}
+    >
+      <DialogContent>
+        {fields ? (
+          <>
+            <DialogTitle className="text-2xl font-semibold tracking-tight">
+              Set up your profile
+            </DialogTitle>
+            <DialogDescription className="mt-1 text-sm text-neutral-600">
+              Choose the name and handle that appear on your looks.
+            </DialogDescription>
+            <ProfileForm
+              profile={fields}
+              onSaved={saved}
+              onCancel={dismiss}
+              cancelLabel="Later"
+            />
+          </>
+        ) : (
+          <>
+            <DialogTitle className="text-2xl leading-tight font-semibold tracking-tight">
+              How would you like to start your wardrobe?
+            </DialogTitle>
+            <DialogDescription className="mt-2 mb-5 text-sm text-neutral-600">
+              Review pieces from your own photo or try a sample outfit in
+              Studio.
+            </DialogDescription>
+            <WardrobeStartChoices starter={starter} />
+            <button
+              type="button"
+              onClick={dismiss}
+              disabled={starter.pending !== null}
+              className="mt-3 min-h-11 w-full rounded-full text-sm font-medium text-neutral-700 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60"
+            >
+              Skip for now
+            </button>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

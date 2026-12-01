@@ -58,10 +58,12 @@ export type WorkspaceProfile = {
   handle: string
   displayName: string
   avatarId: string | null
+  wardrobeOnboardingPending: boolean
   setup: ProfileFields | null
 }
 export type StudioData = WorkspaceProfile & {
   wardrobe: Garment[]
+  canImportStarterSamples: boolean
   saved: SavedOutfit[]
   jobs: StudioJob[]
   userId: string

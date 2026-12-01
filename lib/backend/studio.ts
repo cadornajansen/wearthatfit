@@ -47,7 +47,9 @@ export async function workspaceProfile(user: User): Promise<WorkspaceProfile> {
   const query = () =>
     db
       .from("profiles")
-      .select("handle,display_name,bio,avatar_id,setup_complete")
+      .select(
+        "handle,display_name,bio,avatar_id,setup_complete,wardrobe_onboarding_pending"
+      )
       .eq("id", user.id)
       // A profile can be created between reads during the same server render.
       .abortSignal(new AbortController().signal)
@@ -57,7 +59,12 @@ export async function workspaceProfile(user: User): Promise<WorkspaceProfile> {
     const { error } = await db
       .from("profiles")
       .upsert(
-        { id: user.id, handle: generatedHandle, display_name: generatedHandle },
+        {
+          id: user.id,
+          handle: generatedHandle,
+          display_name: generatedHandle,
+          wardrobe_onboarding_pending: true,
+        },
         { onConflict: "id", ignoreDuplicates: true }
       )
     if (error) throw error
@@ -69,6 +76,7 @@ export async function workspaceProfile(user: User): Promise<WorkspaceProfile> {
     handle: row.handle,
     displayName: row.display_name,
     avatarId: row.avatar_id,
+    wardrobeOnboardingPending: row.wardrobe_onboarding_pending,
     setup: row.setup_complete
       ? null
       : {
@@ -82,27 +90,6 @@ export async function workspaceProfile(user: User): Promise<WorkspaceProfile> {
           bio: row.bio,
         },
   }
-}
-export async function prepareAccount(user: User): Promise<WorkspaceProfile> {
-  const db = database()
-  const profile = await workspaceProfile(user)
-  const existing = checked(
-    await db.from("garments").select("id").eq("owner_id", user.id).limit(1)
-  )
-  if (existing.length) return profile
-  const seeds = studioWardrobe.map((g) => ({
-    owner_id: user.id,
-    catalog_key: g.id,
-    name: g.name,
-    slot: g.slot,
-    style: g.style,
-  }))
-  const seeded = await db.from("garments").upsert(seeds, {
-    onConflict: "owner_id,catalog_key",
-    ignoreDuplicates: true,
-  })
-  if (seeded.error) throw new Error(seeded.error.message)
-  return profile
 }
 export async function catalogGarment(
   owner: string,
@@ -149,10 +136,10 @@ export async function livePost(id: string): Promise<PublicPost | null> {
   return data as unknown as PublicPost | null
 }
 
-async function loadGarments(owner: string): Promise<Garment[]> {
+async function loadGarmentRows(owner: string): Promise<GarmentRow[]> {
   const db = database()
   const pageSize = 500
-  const pieces = new Map<string, Garment>()
+  const pieces = new Map<string, GarmentRow>()
   let last: GarmentRow | undefined
   for (;;) {
     const query = db
@@ -169,7 +156,7 @@ async function loadGarments(owner: string): Promise<Garment[]> {
       query.or(`name.gt.${name},and(name.eq.${name},id.gt.${last.id})`)
     }
     const page = checked(await query) as GarmentRow[]
-    for (const row of page) pieces.set(row.id, asGarment(row))
+    for (const row of page) pieces.set(row.id, row)
     if (page.length < pageSize) return Array.from(pieces.values())
     last = page[page.length - 1]
   }
@@ -180,13 +167,13 @@ export async function loadStudio(
   reference: PublicPost | null,
   sample: string[]
 ): Promise<StudioData> {
-  const profile = await prepareAccount(user)
+  const profile = await workspaceProfile(user)
   const selected = await Promise.all(
     sample.map((key) => catalogGarment(user.id, key))
   )
   const db = database()
-  const [allPieces, fits, jobs] = await Promise.all([
-    loadGarments(user.id),
+  const [garmentRows, fits, jobs] = await Promise.all([
+    loadGarmentRows(user.id),
     db
       .from("outfits")
       .select(
@@ -204,6 +191,8 @@ export async function loadStudio(
       .order("created_at", { ascending: false })
       .limit(100),
   ])
+  const ownedCatalogKeys = new Set(garmentRows.map((row) => row.catalog_key))
+  const allPieces = garmentRows.map(asGarment)
   const byId = new Map(allPieces.map((g) => [g.id, g]))
   const saved: SavedOutfit[] = checked(fits).map((f) => {
     const parts = f.outfit_items.map((i) => byId.get(i.garment_id)!)
@@ -224,6 +213,9 @@ export async function loadStudio(
     pants = initial("pants")
   return {
     wardrobe,
+    canImportStarterSamples: studioWardrobe.some(
+      (piece) => !ownedCatalogKeys.has(piece.id)
+    ),
     saved,
     jobs: checked(jobs) as StudioJob[],
     ...profile,

@@ -19,17 +19,20 @@ const tabs = ["All", "Favorites", "Published", "Queue"] as const
 export default async function Wardrobe({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; edit?: string }>
+  searchParams: Promise<{ tab?: string; edit?: string; start?: string }>
 }) {
   const query = await searchParams
   const tab = tabs.find((t) => t.toLowerCase() === query.tab) ?? "All"
   const path =
     tab === "All" ? "/wardrobe" : "/wardrobe?tab=" + tab.toLowerCase()
+  const wantsUpload = tab === "All" && query.start === "upload"
+  const returnPath = wantsUpload ? "/wardrobe?start=upload" : path
   const user = await requireViewer(
-    query.edit === "profile" ? "/wardrobe?edit=profile" : path
+    query.edit === "profile" ? "/wardrobe?edit=profile" : returnPath
   )
   const data = await loadStudio(user, null, [])
   if (query.edit === "profile") redirect("/u/" + data.handle + "?edit=profile")
+  if (wantsUpload && data.wardrobeOnboardingPending) redirect("/wardrobe")
   const db = database()
   let posts: PublicPost[] = []
   if (tab === "Published") {
@@ -61,12 +64,8 @@ export default async function Wardrobe({
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#f6f6f4] text-[#262825]">
       <WorkspaceHeader
         activePath="/wardrobe"
-        profile={{
-          handle: data.handle,
-          displayName: data.displayName,
-          avatarId: data.avatarId,
-          setup: data.setup,
-        }}
+        profile={data}
+        showOnboarding={!wantsUpload}
       />
       <main
         aria-labelledby="wardrobe-title"
@@ -104,7 +103,11 @@ export default async function Wardrobe({
           ) : tab === "Published" ? (
             <PostGrid posts={posts} />
           ) : (
-            <StudioLibrary data={data} favoritesOnly={tab === "Favorites"} />
+            <StudioLibrary
+              data={data}
+              favoritesOnly={tab === "Favorites"}
+              startWithUpload={wantsUpload}
+            />
           )}
           {tab === "Favorites" && posts.length > 0 && (
             <section className="mt-10">

@@ -44,6 +44,8 @@ type Props = {
   uploadTermsAccepted: boolean
   resumeJob?: StudioJob
   importPiece?: Garment
+  initiallyOpen?: boolean
+  idleLabel?: string
 }
 export function StudioAddItem({
   onAdd,
@@ -51,11 +53,13 @@ export function StudioAddItem({
   uploadTermsAccepted,
   resumeJob,
   importPiece,
+  initiallyOpen = false,
+  idleLabel = "Add item",
 }: Props): ReactElement {
   const router = useRouter()
   const [acceptedHere, setAcceptedHere] = useState<string | null>(null)
   const needsAgreement = !uploadTermsAccepted && acceptedHere !== userId
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initiallyOpen)
   const [photo, setPhoto] = useState(
     importPiece?.art.kind === "photo" ? importPiece.art.src : ""
   )
@@ -229,7 +233,7 @@ export function StudioAddItem({
   )
   const review = job?.status === "ready"
   const scanning = !needsAgreement && (waiting || (busy && !review))
-  let triggerLabel = importPiece ? "Review " + importPiece.name : "Add item"
+  let triggerLabel = importPiece ? "Review " + importPiece.name : idleLabel
   let TriggerIcon = Plus
   if (!needsAgreement) {
     if (scanning && !error) {
