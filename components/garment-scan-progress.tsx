@@ -1,5 +1,4 @@
-import Image from "next/image"
-import { Check, Shirt } from "lucide-react"
+import { Shirt } from "lucide-react"
 import type { ReactElement } from "react"
 import type { StudioJob } from "@/lib/backend/types"
 
@@ -17,37 +16,38 @@ export function GarmentScanProgress({
   paused,
 }: Props): ReactElement {
   const stage = job?.status === "running" ? job.scan_stage : null
-  const current = stage === "preparing" ? 2 : stage === "categorizing" ? 1 : 0
-  const steps = [
-    submitting
-      ? "Sending photo"
-      : job?.status === "queued"
-        ? "Photo queued"
-        : current === 0
-          ? "Reading photo"
-          : "Photo received",
-    current === 1
-      ? "Categorizing garments"
-      : current === 2
-        ? "Garments identified"
-        : "Categorize garments",
-    current === 2 ? "Preparing cutouts" : "Prepare cutouts",
-  ]
+  let status = "Reading photo"
+  if (paused) status = "Scan updates paused"
+  else if (submitting) status = "Sending photo"
+  else if (job?.status === "queued") status = "Photo queued"
+  else if (stage === "categorizing") status = "Categorizing garments"
+  else if (stage === "preparing") status = "Preparing cutouts"
 
   return (
-    <div className="grid grid-cols-[minmax(5rem,0.85fr)_minmax(0,1fr)] items-center gap-4 sm:gap-6">
+    <div className="mt-2 grid gap-3">
       <div
         aria-hidden="true"
-        className="relative isolate grid h-[clamp(7rem,23dvh,12rem)] place-items-center overflow-hidden rounded-xl bg-[#e8e8e3]"
+        className="relative isolate grid h-(--scan-height) w-full place-items-center overflow-hidden rounded-2xl bg-[#e8e8e3] [--scan-height:clamp(7rem,36dvh,17rem)]"
       >
         {photo ? (
-          <Image
-            src={photo}
-            alt=""
-            fill
-            unoptimized
-            className="object-contain"
-          />
+          <div className="relative grid w-fit max-w-full overflow-hidden">
+            {/* The private photo's intrinsic dimensions also size the scan overlay. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={photo}
+              alt=""
+              decoding="async"
+              className="block h-auto max-h-(--scan-height) w-auto max-w-full"
+            />
+            {!submitting && !paused && job?.status === "running" && (
+              <div className="pointer-events-none absolute inset-0 hidden motion-safe:block motion-safe:animate-garment-sweep">
+                <div className="absolute inset-x-0 bottom-0 h-[18%] max-h-12 bg-linear-to-t from-sky-300/30 via-sky-200/10 to-transparent">
+                  <div className="absolute inset-0 bg-[repeating-linear-gradient(to_top,rgba(210,242,255,.38)_0_1px,transparent_1px_4px)] mask-[linear-gradient(to_top,black,transparent)]" />
+                </div>
+                <div className="absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-sky-300 via-white to-sky-300 shadow-[0_0_3px_1px_#89caff,0_0_9px_2px_#4694ff80] before:absolute before:bottom-0 before:left-0 before:h-[3px] before:w-1.5 before:bg-white after:absolute after:right-0 after:bottom-0 after:h-[3px] after:w-1.5 after:bg-white" />
+              </div>
+            )}
+          </div>
         ) : (
           <Shirt className="size-9 text-neutral-400" strokeWidth={1.25} />
         )}
@@ -63,50 +63,18 @@ export function GarmentScanProgress({
               className={`absolute size-2.5 border-white/90 drop-shadow-[0_0_1px_#0006] ${corner}`}
             />
           ))}
-          {!paused && job?.status === "running" && (
-            <div className="absolute inset-0 -translate-y-1/2 motion-safe:animate-garment-sweep">
-              <div className="absolute inset-x-0 bottom-0 h-7 border-b-2 border-[#91b6ff] bg-linear-to-t from-[#527eff]/35 to-transparent" />
-            </div>
-          )}
         </div>
       </div>
-      <ol className="min-w-0" aria-label="Scan progress">
-        {steps.map((label, index) => (
-          <li
-            key={index}
-            aria-current={index === current ? "step" : undefined}
-            className="relative flex min-h-10 items-center gap-2.5 text-xs leading-tight sm:text-sm"
-          >
-            {index < steps.length - 1 && (
-              <span
-                aria-hidden="true"
-                className="absolute top-1/2 left-2 h-full w-px bg-black/10"
-              />
-            )}
-            <span
-              aria-hidden="true"
-              className={`relative grid size-[17px] shrink-0 place-items-center rounded-full ${index < current ? "bg-neutral-800 text-white" : index === current ? "border border-[#5377cf] bg-[#e4ecff]" : "border border-neutral-300 bg-[#fafaf7]"}`}
-            >
-              {index < current ? (
-                <Check size={11} strokeWidth={3} />
-              ) : index === current ? (
-                <span className="size-1.5 rounded-full bg-[#4266be]" />
-              ) : null}
-            </span>
-            <span
-              className={
-                index === current
-                  ? "font-semibold text-neutral-950"
-                  : "text-neutral-600"
-              }
-            >
-              {label}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p role="status" aria-atomic="true" className="sr-only">
-        {paused ? "Scan updates paused." : steps[current]}
+      <p
+        role="status"
+        aria-atomic="true"
+        className="flex items-center gap-2.5 text-sm font-medium text-neutral-900"
+      >
+        <span
+          aria-hidden="true"
+          className={`ml-1 size-2 shrink-0 rounded-full ring-4 ${paused ? "bg-neutral-500 ring-neutral-200" : "bg-[#4266be] ring-[#e4ecff]"}`}
+        />
+        {status}
       </p>
     </div>
   )
