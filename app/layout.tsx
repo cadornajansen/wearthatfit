@@ -42,6 +42,13 @@ export default function RootLayout({
         fontMono.variable, "font-sans", inter.variable
       )}
     >
+      <head>
+        <script
+          defer
+          src="https://www.ship-or-die.com/hackathon/verify.js"
+          data-site="7c8683fc95c9c4f6749ded53e66bd0000353623f"
+        />
+      </head>
       <body>
         <ThemeProvider>{children}</ThemeProvider>
         <Analytics />
