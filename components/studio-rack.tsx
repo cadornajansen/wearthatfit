@@ -3,6 +3,7 @@
 import { WardrobeIcon } from "@/components/wardrobe-icon"
 import { playStudioSound } from "@/lib/studio-sound"
 import { GarmentImage } from "@/components/garment-image"
+import { motion } from "motion/react"
 import { ChevronLeft, ChevronRight, LockKeyhole } from "lucide-react"
 import {
   useEffect,
@@ -155,6 +156,7 @@ function RackTrack({
   const count = garments.length
   const {
     position: visualPosition,
+    fabricSkew,
     destination,
     glide,
     paint,
@@ -353,16 +355,21 @@ function RackTrack({
                     transform: `scale(${scale}) translate(${x}%, ${y}%)`,
                   }}
                 >
-                  {(!outside || warmOverscan) && (
-                    <GarmentArt
-                      garment={item}
-                      className="w-full"
-                      selected={position === 0}
-                      priority={
-                        position === 0 ? "high" : outside ? "low" : "auto"
-                      }
-                    />
-                  )}
+                  <motion.span
+                    className="block origin-[50%_8%] motion-reduce:transform-none!"
+                    style={{ skewX: fabricSkew }}
+                  >
+                    {(!outside || warmOverscan) && (
+                      <GarmentArt
+                        garment={item}
+                        className="w-full"
+                        selected={position === 0}
+                        priority={
+                          position === 0 ? "high" : outside ? "low" : "auto"
+                        }
+                      />
+                    )}
+                  </motion.span>
                 </span>
               </button>
             )

@@ -6,6 +6,12 @@ import {
   type RefObject,
 } from "react"
 import type { Slot } from "@/lib/studio-wardrobe"
+import {
+  useMotionValue,
+  useSpring,
+  useTransform,
+  type MotionValue,
+} from "motion/react"
 
 export type ReportPosition = (slot: Slot, position: number) => void
 type ScrollClock = { start: number; duration: number }
@@ -36,6 +42,7 @@ export function useRackScroll(
   roll: RemixRoll | null
 ): {
   position: number
+  fabricSkew: MotionValue<number>
   destination: RefObject<number>
   glide: (to: number, timing?: ScrollClock) => void
   paint: (value: number) => void
@@ -45,14 +52,27 @@ export function useRackScroll(
   const displayed = useRef(index)
   const destination = useRef(index)
   const frame = useRef(0)
+  // The rail follows the hand. The fabric catches up like a damped spring.
+  const rail = useMotionValue(index)
+  const fabric = useSpring(rail, {
+    stiffness: 235,
+    damping: 23,
+    mass: 0.85,
+    restDelta: 0.0005,
+  })
+  const fabricSkew = useTransform(() => {
+    const lag = Math.max(-0.6, Math.min(0.6, rail.get() - fabric.get()))
+    return lag * (slot === "top" ? 8 : 4.5)
+  })
 
   const paint = useCallback(
     (value: number): void => {
       displayed.current = value
+      rail.set(value)
       reportPosition(slot, value)
       setPosition(value)
     },
-    [reportPosition, slot]
+    [rail, reportPosition, slot]
   )
 
   const stop = useCallback((): void => {
@@ -102,5 +122,5 @@ export function useRackScroll(
     }
   }, [roll, count, glide, index, slot])
 
-  return { position, destination, glide, paint, stop }
+  return { position, fabricSkew, destination, glide, paint, stop }
 }
