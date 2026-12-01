@@ -3,6 +3,8 @@ import { Analytics } from "@vercel/analytics/next"
 import { SpeedInsights } from "@vercel/speed-insights/next"
 import { Geist_Mono, Inter } from "next/font/google"
 import { siteName, siteOrigin } from "@/lib/site-metadata"
+import { Fragment } from "react"
+import { OutsideComponentLab } from "@/components/outside-component-lab"
 
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -28,6 +30,8 @@ const fontMono = Geist_Mono({
   variable: "--font-mono",
 })
 
+const TelemetryBoundary = process.env.NODE_ENV === "development" ? OutsideComponentLab : Fragment
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -43,16 +47,20 @@ export default function RootLayout({
       )}
     >
       <head>
+        <TelemetryBoundary>
         <script
           defer
           src="https://www.ship-or-die.com/hackathon/verify.js"
           data-site="7c8683fc95c9c4f6749ded53e66bd0000353623f"
         />
+        </TelemetryBoundary>
       </head>
       <body>
         <ThemeProvider>{children}</ThemeProvider>
-        <Analytics />
-        <SpeedInsights />
+        <TelemetryBoundary>
+          <Analytics />
+          <SpeedInsights />
+        </TelemetryBoundary>
       </body>
     </html>
   )
