@@ -24,10 +24,11 @@ const cues = {
   next: { wave: "triangle", notes: [[240, 370, 0.055]] },
   fabric: { wave: "sine", notes: [[220, 145, 0.065]] },
   save: {
-    wave: "triangle",
+    wave: "sine",
     notes: [
-      [570, 410, 0.05],
-      [760, 760, 0.12, 0.045],
+      [523, 528, 0.10],
+      [659, 662, 0.13, 0.055],
+      [784, 788, 0.20, 0.12],
     ],
   },
   remove: { wave: "triangle", notes: [[310, 125, 0.085]] },
@@ -48,7 +49,8 @@ const cues = {
 
 let context: AudioContext | undefined
 
-export function playStudioSound(cue: keyof typeof cues): void {
+// Unlock audio during the click even when the confirmation arrives much later.
+export function prepareStudioAudio(): AudioContext | undefined {
   if (typeof AudioContext === "undefined" || document.hidden) return
   try {
     context ??= new AudioContext()
@@ -57,6 +59,16 @@ export function playStudioSound(cue: keyof typeof cues): void {
       if (!navigator.userActivation?.hasBeenActive) return
       void audio.resume().catch(() => {})
     }
+    return audio
+  } catch {
+    return undefined
+  }
+}
+
+export function playStudioSound(cue: keyof typeof cues): void {
+  const audio = prepareStudioAudio()
+  if (!audio) return
+  try {
     const { wave, notes }: Cue = cues[cue]
     for (const [hz, endHz, length, delay = 0] of notes) {
       const oscillator = audio.createOscillator()

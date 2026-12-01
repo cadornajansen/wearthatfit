@@ -1,7 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { hasUploadAgreement } from "@/lib/backend/auth"
 import { authenticated, field, InputError, jsonBody } from "@/lib/backend/http"
-import { assetBytes, composeCover, storeImage } from "@/lib/backend/images"
 import {
   asGarment,
   catalogGarment,
@@ -192,6 +191,7 @@ export async function POST(request: Request): Promise<Response> {
       }
       case "preview": {
         const outfit = id(body.outfit)
+        const { assetBytes, composeCover, storeImage } = await import("@/lib/backend/images")
         let image: Buffer
         if (body.generated) {
           const assetId = id(body.generated)

@@ -1,4 +1,5 @@
 "use client"
+import { FitSaveGlow } from "@/components/fit-save-feedback"
 import { EmptyStudio } from "@/components/studio-empty-states"
 
 import { StudioAddItem } from "@/components/studio-add-item"
@@ -11,6 +12,7 @@ import { playStudioSound } from "@/lib/studio-sound"
 
 import type { StudioData } from "@/lib/backend/types"
 export function StudioScreen({ data }: { data: StudioData }): ReactElement {
+  const [savePulse, setSavePulse] = useState(0)
   const router = useRouter()
   const [headerHidden, setHeaderHidden] = useState(false)
   const hideButton = useRef<HTMLButtonElement>(null)
@@ -56,10 +58,12 @@ export function StudioScreen({ data }: { data: StudioData }): ReactElement {
           hideButton={hideButton}
         />
         <main aria-label="Outfit studio" className="relative min-h-0 flex-1">
+          {savePulse > 0 && <FitSaveGlow key={savePulse} />}
           <div className="mx-auto h-full min-h-0 w-full max-w-[94rem] px-3 py-3 sm:px-8 sm:py-4 lg:px-14 lg:py-5 [@media(max-height:500px)]:py-1.5">
             {data.initialFit ? (
               <StudioWorkspace
                 data={{ ...data, initialFit: data.initialFit }}
+                onSaveSuccess={() => setSavePulse((n) => n + 1)}
                 onShowHeader={headerHidden ? showHeader : undefined}
               />
             ) : (

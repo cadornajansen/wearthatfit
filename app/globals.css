@@ -11,6 +11,13 @@
   --animate-portrait-loop: portrait-loop 52s linear infinite;
   --animate-launch-code: launch-code 8s ease-in-out infinite;
   --animate-garment-sweep: garment-sweep 3.6s cubic-bezier(.42, 0, .3, 1) infinite;
+  --animate-fit-saved: fit-saved 900ms ease-in-out both;
+
+  @keyframes fit-saved {
+    0% { opacity: 0; transform: translateY(1%); }
+    32% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-1%); }
+  }
 
   @keyframes garment-sweep {
     0% { transform: translateY(-100%); opacity: 0; }

@@ -12,6 +12,7 @@ import {
 } from "react"
 
 import { StudioAddItem } from "@/components/studio-add-item"
+import { StudioActionButton } from "@/components/ui/studio-action-button"
 import { StudioControls } from "@/components/studio-controls"
 import { StudioOutfitHeading } from "@/components/studio-outfit-heading"
 import { StudioRack } from "@/components/studio-rack"
@@ -25,7 +26,7 @@ import {
 } from "@/lib/studio-wardrobe"
 
 import type { StudioData, SavedOutfit } from "@/lib/backend/types"
-import { message, studioAction } from "@/lib/studio-client"
+import { useSavedFits } from "@/hooks/use-saved-fits"
 
 function rackFor(wardrobe: Garment[], slot: Slot, style: Style): Garment[] {
   return wardrobe.filter(
@@ -50,9 +51,11 @@ function nextRollStop(
 export function StudioWorkspace({
   data,
   onShowHeader,
+  onSaveSuccess,
 }: {
   data: StudioData & { initialFit: Fit }
   onShowHeader?: () => void
+  onSaveSuccess: () => void
 }): ReactElement {
   const [style, setStyle] = useState<Style>("All")
   const [fit, setFit] = useState<Fit>(data.initialFit)
@@ -63,12 +66,26 @@ export function StudioWorkspace({
   const [roll, setRoll] = useState<RemixRoll | null>(null)
   const [locks, setLocks] = useState({ top: false, pants: false })
   const [addedItems, setAddedItems] = useState<Garment[]>([])
-  const [savedFits, setSavedFits] = useState<SavedOutfit[]>(data.saved)
-  const [storageError, setStorageError] = useState("")
   const [announcement, setAnnouncement] = useState("")
 
   const [parent, setParent] = useState<string | null>(
     data.reference?.id ?? null
+  )
+  const saves = useSavedFits(data.saved, ({ kind, row }) => {
+    const saved = kind === "save"
+    setAnnouncement(
+      saved
+        ? `${row.title} saved to your wardrobe.`
+        : `${row.title} removed from saved fits.`
+    )
+    playStudioSound(saved ? "save" : "remove")
+    if (saved) onSaveSuccess()
+  })
+  const currentSaved = saves.savedFits.find(
+    (row) =>
+      row.top.id === fit.top.id &&
+      row.pants.id === fit.pants.id &&
+      row.parent === parent
   )
   const wardrobe = [
     ...new Map(
@@ -156,42 +173,7 @@ export function StudioWorkspace({
     selectPiece(piece)
   }
 
-  async function save(): Promise<void> {
-    try {
-      const { id } = await studioAction<{ id: string }>("save", {
-        top: fit.top.id,
-        pants: fit.pants.id,
-        parent,
-      })
-      setSavedFits((rows) => [
-        {
-          ...fit,
-          parent,
-          id,
-          title: fit.top.name + " + " + fit.pants.name,
-          favorite: false,
-        },
-        ...rows.filter((r) => r.id !== id),
-      ])
-      setAnnouncement("Fit saved to your wardrobe.")
-      setStorageError("")
-      playStudioSound("save")
-    } catch (error) {
-      setStorageError(message(error))
-    }
-  }
-  async function removeSavedFit(pair: Fit): Promise<void> {
-    try {
-      const { id } = pair as SavedOutfit
-      await studioAction("remove", { outfit: id })
-      setSavedFits((rows) => rows.filter((r) => r.id !== id))
-      setStorageError("")
-      playStudioSound("remove")
-    } catch (error) {
-      setStorageError(message(error))
-    }
-  }
-  function restore(pair: Fit): void {
+  function restore(pair: SavedOutfit): void {
     playStudioSound("restore")
     setRoll(null)
     if (
@@ -199,25 +181,24 @@ export function StudioWorkspace({
       (pair.top.style !== style || pair.pants.style !== style)
     )
       setStyle("All")
-    setParent((pair as SavedOutfit).parent)
+    setParent(pair.parent)
     setFit(pair)
     setAnnouncement(`Restored ${pair.top.name} and ${pair.pants.name}.`)
   }
 
   const remixButton = (
-    <button
-      type="button"
+    <StudioActionButton
       onClick={remix}
       disabled={!canRemix}
       aria-describedby={canRemix ? undefined : "remix-hint"}
-      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#20211e] bg-[linear-gradient(120deg,#ffffff08,transparent_50%),linear-gradient(#41423f,#292a27_49%,#242522_51%,#191a18)] px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_#747570,inset_0_-1px_0_#121310,0_2px_3px_#0002] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#245be0] active:translate-y-px active:shadow-[inset_0_2px_4px_#0009] disabled:opacity-55 sm:px-5"
+      className="sm:px-5"
     >
       <Shuffle size={16} aria-hidden="true" /> Remix
-    </button>
+    </StudioActionButton>
   )
 
   return (
-    <div className="relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,19.5rem)] lg:grid-rows-[minmax(0,1fr)] lg:gap-7 xl:gap-9">
+    <div className="relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,19.5rem)] lg:grid-rows-[minmax(0,1fr)] lg:gap-7 xl:gap-9 motion-safe:[&_button]:transition-[background-color,color,opacity,box-shadow,filter,translate] motion-safe:[&_button]:duration-[160ms] motion-safe:[&_button]:ease-in-out">
       <div className="@container/wardrobe col-start-1 row-start-1 min-h-0 min-w-0">
         <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto_auto_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 @min-[45rem]/wardrobe:grid-cols-[1fr_minmax(0,1.25fr)_1fr] @min-[45rem]/wardrobe:gap-x-3">
           <div className="relative z-40 col-start-1 row-start-1 flex items-center gap-1.5 max-[399px]:gap-1 sm:gap-2 max-[399px]:[&>button]:gap-1.5 max-[399px]:[&>button]:px-2">
@@ -321,22 +302,19 @@ export function StudioWorkspace({
           <span className="hidden lg:contents">{remixButton}</span>
         </div>
         <StudioControls
-          fit={fit}
-          savedFits={savedFits}
-          isSaved={savedFits.some(
-            (f) =>
-              f.top.id === fit.top.id &&
-              f.pants.id === fit.pants.id &&
-              f.parent === parent
-          )}
+          currentId={currentSaved?.id}
+          savedFits={saves.savedFits}
+          saveState={saves.stateFor(fit, parent)}
+          isPending={saves.isPending}
           locks={locks}
           onLock={(slot) =>
             setLocks((current) => ({ ...current, [slot]: !current[slot] }))
           }
-          onDelete={removeSavedFit}
-          onSave={save}
+          onDelete={saves.remove}
+          onSave={() => saves.toggle(fit, parent)}
           onRestore={restore}
-          storageError={storageError}
+          failures={saves.failures}
+          onRetry={saves.retry}
         />
       </div>
       <p role="status" className="sr-only">

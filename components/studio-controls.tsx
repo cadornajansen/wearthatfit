@@ -1,47 +1,86 @@
+import {
+  FitSaveButton,
+  SaveError,
+  type FitSaveState,
+} from "@/components/fit-save-feedback"
+import { fitKey, type SaveFailure } from "@/hooks/use-saved-fits"
+import { motion, useReducedMotion } from "motion/react"
 import { playStudioSound } from "@/lib/studio-sound"
 import {
-  Trash2,
   Bookmark,
-  BookmarkCheck,
+  Trash2,
   Check,
   ChevronDown,
   SlidersHorizontal,
 } from "lucide-react"
-import { useRef, useState, type ReactElement } from "react"
+import { useEffect, useRef, useState, type ReactElement } from "react"
 
 import type { SavedOutfit } from "@/lib/backend/types"
-import type { Fit, Slot } from "@/lib/studio-wardrobe"
+import type { Slot } from "@/lib/studio-wardrobe"
 import { GarmentArt } from "@/components/studio-rack"
 
 type ControlsProps = {
-  fit: Fit
-  isSaved: boolean
+  currentId?: string
+  saveState: FitSaveState
+  isPending: (row: SavedOutfit) => boolean
   savedFits: SavedOutfit[]
   locks: Record<Slot, boolean>
   onLock: (slot: Slot) => void
-  onDelete: (fit: Fit) => void
+  onDelete: (fit: SavedOutfit) => void
   onSave: () => void
-  onRestore: (fit: Fit) => void
-  storageError: string
+  onRestore: (fit: SavedOutfit) => void
+  failures: SaveFailure[]
+  onRetry: (change: SaveFailure["change"]) => void
 }
 
 const darkFocus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#aecaff]"
 
 export function StudioControls({
-  fit,
-  isSaved: saved,
+  currentId,
+  saveState,
+  isPending,
   savedFits,
   locks,
   onLock,
   onDelete,
   onSave,
   onRestore,
-  storageError,
+  failures,
+  onRetry,
 }: ControlsProps): ReactElement {
   const [expanded, setExpanded] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const reducedMotion = useReducedMotion()
+  const [visibleRows, setVisibleRows] = useState<ReadonlySet<string>>(new Set())
+  const rowIds = savedFits.map((row) => fitKey(row, row.parent)).join("|")
+
+  useEffect(() => {
+    const root = list.current
+    if (!root) return
+    const visible = new Set<string>()
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const id = (entry.target as HTMLLIElement).dataset.fitId!
+          if (
+            entry.isIntersecting &&
+            entry.intersectionRect.height > 0 &&
+            entry.intersectionRect.width > 0
+          )
+            visible.add(id)
+          else visible.delete(id)
+        }
+        setVisibleRows(new Set(visible))
+      },
+      { root, rootMargin: "52px 0px", threshold: 0 }
+    )
+    // Keep every row and keyboard control available. Mount images within one row of the scrollport.
+    for (const row of root.children) observer.observe(row)
+    return () => observer.disconnect()
+  }, [rowIds])
 
   return (
     <div className="relative col-start-1 row-start-2 h-14 min-h-0 lg:flex lg:h-auto lg:flex-col">
@@ -97,27 +136,16 @@ export function StudioControls({
             id="fit-controls-body"
             className={`${expanded ? "flex" : "hidden"} min-h-0 flex-col pb-2 lg:flex lg:pb-0`}
           >
-            <button
-              type="button"
-              disabled={saved}
-              onClick={onSave}
-              className={`mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-[0.7rem] border border-[#efefe8] bg-linear-to-b from-[#fafaf6] to-[#dbdcd6] px-3 text-sm font-semibold text-[#272825] shadow-[inset_0_1px_0_white,0_2px_3px_#0006] hover:to-[#ecece7] active:translate-y-px disabled:border-white/20 disabled:from-[#42433f] disabled:to-[#383935] disabled:text-[#ecece6] disabled:shadow-none ${darkFocus}`}
-            >
-              {saved ? (
-                <BookmarkCheck size={16} aria-hidden="true" />
-              ) : (
-                <Bookmark size={16} aria-hidden="true" />
-              )}{" "}
-              {saved ? "Fit saved" : "Save fit"}
-            </button>
-            {storageError && (
-              <p
-                role="alert"
-                className="mt-3 text-xs leading-relaxed text-[#ffcfad]"
-              >
-                {storageError}
-              </p>
-            )}
+            <div className="mt-4">
+              <FitSaveButton state={saveState} onClick={onSave} />
+            </div>
+            {failures.map(({ change, reason }) => (
+              <SaveError
+                key={change.key}
+                text={`${change.row.title} · ${reason}`}
+                retry={() => onRetry(change)}
+              />
+            ))}
             <section
               aria-labelledby="saved-fits-title"
               className="mt-6 flex min-h-0 flex-col border-t border-white/12 pt-4"
@@ -132,27 +160,28 @@ export function StudioControls({
               </div>
               <div className="flex min-h-0 flex-col overflow-clip rounded-xl border border-black/35 bg-[#181917] shadow-[inset_0_1px_4px_#0005,0_1px_0_#ffffff0d]">
                 {savedFits.length === 0 ? (
-                  <div className="flex min-h-0 flex-col items-center justify-center gap-2 px-3 py-5 text-center">
-                    <Bookmark
-                      size={19}
-                      strokeWidth={1.3}
-                      aria-hidden="true"
-                      className="text-[#92948c]"
-                    />
-                    <p className="text-xs text-[#bbbbb4]">
-                      Your saved fits will appear here.
-                    </p>
-                  </div>
+                  <EmptySavedFits />
                 ) : (
-                  <ul className="max-h-[18rem] min-h-0 [scrollbar-width:thin] [scrollbar-color:#666761_transparent] space-y-1 overflow-y-auto overscroll-contain p-1.5">
+                  <ul
+                    ref={list}
+                    className="max-h-[18rem] min-h-0 [scrollbar-width:thin] [scrollbar-color:#666761_transparent] space-y-1 overflow-y-auto overscroll-contain p-1.5"
+                  >
                     {savedFits.map((pair) => {
-                      const current =
-                        pair.top.id === fit.top.id &&
-                        pair.pants.id === fit.pants.id
+                      const current = pair.id === currentId
+                      const key = fitKey(pair, pair.parent)
+                      const pending = isPending(pair)
                       return (
-                        <li
+                        <motion.li
+                          key={key}
+                          data-fit-id={key}
+                          initial={
+                            pending && !reducedMotion
+                              ? { y: -8, opacity: 0 }
+                              : false
+                          }
+                          animate={{ y: 0, opacity: 1 }}
+                          transition={{ duration: 0.24, ease: "easeOut" }}
                           className="group/fit flex items-center rounded-lg focus-within:bg-white/7 hover:bg-white/7"
-                          key={pair.id}
                         >
                           <button
                             type="button"
@@ -174,11 +203,20 @@ export function StudioControls({
                             className={`flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 text-left ${darkFocus}`}
                           >
                             <span className="flex h-10 w-14 shrink-0 items-center justify-center">
-                              <GarmentArt garment={pair.top} className="w-7" />
-                              <GarmentArt
-                                garment={pair.pants}
-                                className="w-5"
-                              />
+                              {visibleRows.has(key) && (
+                                <>
+                                  <GarmentArt
+                                    garment={pair.top}
+                                    thumbnail
+                                    className="w-7"
+                                  />
+                                  <GarmentArt
+                                    garment={pair.pants}
+                                    thumbnail
+                                    className="w-5"
+                                  />
+                                </>
+                              )}
                             </span>
                             <span className="min-w-0 grow leading-snug">
                               <span className="block truncate text-xs font-medium">
@@ -199,12 +237,13 @@ export function StudioControls({
                           <button
                             type="button"
                             aria-label={`Delete saved fit: ${pair.top.name} and ${pair.pants.name}`}
+                            disabled={pending}
                             onClick={() => onDelete(pair)}
                             className={`mr-1 grid size-9 shrink-0 place-items-center rounded-md text-[#bfc0b9] group-focus-within/fit:opacity-100 group-hover/fit:opacity-100 hover:bg-white/10 hover:text-white motion-safe:transition-opacity [@media(hover:hover)]:opacity-0 ${darkFocus}`}
                           >
                             <Trash2 size={15} aria-hidden="true" />
                           </button>
-                        </li>
+                        </motion.li>
                       )
                     })}
                   </ul>
@@ -269,6 +308,22 @@ export function StudioControls({
           </div>
         </div>
       </aside>
+    </div>
+  )
+}
+
+export function EmptySavedFits(): ReactElement {
+  return (
+    <div className="flex min-h-0 flex-col items-center justify-center gap-2 px-3 py-5 text-center">
+      <Bookmark
+        size={19}
+        strokeWidth={1.3}
+        aria-hidden="true"
+        className="text-[#92948c]"
+      />
+      <p className="text-xs text-[#bbbbb4]">
+        Your saved fits will appear here.
+      </p>
     </div>
   )
 }
