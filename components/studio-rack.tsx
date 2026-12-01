@@ -8,6 +8,8 @@ import {
   useEffect,
   useEffectEvent,
   useRef,
+  useState,
+  useSyncExternalStore,
   type PointerEvent,
   type ReactElement,
 } from "react"
@@ -20,15 +22,27 @@ import {
   type RemixRoll,
 } from "@/hooks/use-rack-scroll"
 import type { Garment, Slot } from "@/lib/studio-wardrobe"
+import type { ImagePriority } from "@/lib/studio-image-cache"
+
+function thumbnailSource(source: string): string {
+  if (source.startsWith("/studio/"))
+    return source.replace("/studio/", "/studio/thumbs/")
+  if (source.startsWith("/api/media/")) return source + "?size=thumb"
+  return source
+}
 
 export function GarmentArt({
   garment,
   className = "",
   selected,
+  priority,
+  thumbnail = false,
 }: {
   garment: Garment
   className?: string
   selected?: boolean
+  priority?: ImagePriority
+  thumbnail?: boolean
 }): ReactElement {
   const top = garment.slot === "top"
   const shape = top ? "aspect-square" : "aspect-[5/6]"
@@ -42,9 +56,10 @@ export function GarmentArt({
   return (
     <GarmentImage
       key={src}
-      src={src}
+      src={thumbnail ? thumbnailSource(src) : src}
       slot={garment.slot}
       selected={selected}
+      priority={priority ?? (thumbnail ? "low" : undefined)}
       frame={
         garment.art.kind === "sheet"
           ? { index: garment.art.index, count: top ? 5 : 4 }
@@ -72,6 +87,15 @@ type Gesture = {
   start: number
   spacing: number
   dragging: boolean
+}
+
+const wideRack = "(min-width: 640px)"
+const isWideRack = (): boolean => window.matchMedia(wideRack).matches
+const initialWideRack = (): boolean => false
+function subscribeRackWidth(notify: () => void): () => void {
+  const media = window.matchMedia(wideRack)
+  media.addEventListener("change", notify)
+  return () => media.removeEventListener("change", notify)
 }
 
 const arrowStyle =
@@ -140,8 +164,16 @@ function RackTrack({
   const surface = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const dragged = useRef(false)
+  const wide = useSyncExternalStore(
+    subscribeRackWidth,
+    isWideRack,
+    initialWideRack
+  )
+  const [navigated, setNavigated] = useState(false)
+  const warmOverscan = wide || navigated || roll !== null
 
   function selectCursor(to: number): void {
+    setNavigated(true)
     glide(to)
     onSelect(garments[wrap(to, count)])
   }
@@ -252,6 +284,7 @@ function RackTrack({
         onPointerDown={(event) => {
           dragged.current = false
           if (!event.isPrimary || event.button !== 0 || count < 2) return
+          setNavigated(true)
           const slide = event.currentTarget.querySelector("button")
           if (!slide?.offsetWidth) return
           gesture.current = {
@@ -320,11 +353,16 @@ function RackTrack({
                     transform: `scale(${scale}) translate(${x}%, ${y}%)`,
                   }}
                 >
-                  <GarmentArt
-                    garment={item}
-                    className="w-full"
-                    selected={position === 0}
-                  />
+                  {(!outside || warmOverscan) && (
+                    <GarmentArt
+                      garment={item}
+                      className="w-full"
+                      selected={position === 0}
+                      priority={
+                        position === 0 ? "high" : outside ? "low" : "auto"
+                      }
+                    />
+                  )}
                 </span>
               </button>
             )
