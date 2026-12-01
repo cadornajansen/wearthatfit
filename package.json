@@ -4,6 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "founder-pass": "node --env-file-if-exists=.env.local scripts/founder-pass.ts",
     "dev": "next dev",
     "worker": "node --env-file-if-exists=.env.local scripts/studio-worker.ts",
     "build": "next build",

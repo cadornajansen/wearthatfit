@@ -3,7 +3,7 @@
 import { Check, LoaderCircle } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
-import { useState, type ReactElement } from "react"
+import { useId, useState, type ReactElement } from "react"
 import { OfferCountdown } from "@/components/offer-countdown"
 import { PaidPlanButton } from "@/components/paid-plan-button"
 import type { StudioPlan } from "@/lib/backend/plans"
@@ -94,6 +94,7 @@ export function StudioPlanSummary({
   failed: boolean
 }): ReactElement {
   const [selected, setSelected] = useState<PaidTier>("pro")
+  const tierGroup = useId()
   const [checkoutBusy, setCheckoutBusy] = useState(false)
 
   if (!membership) {
@@ -119,7 +120,7 @@ export function StudioPlanSummary({
   }
 
   const { plan, pricing } = membership
-  const isFree = plan.tier === "free"
+  const isFree = plan.billingTier === "free"
   const nextTier = isFree ? selected : "influencer"
   const highestTier = plan.tier === "influencer"
   const available = Math.max(0, plan.allowance - plan.used - plan.reserved)
@@ -148,6 +149,14 @@ export function StudioPlanSummary({
         ))}
       </div>
       <div className="min-w-0 px-6 py-6 sm:pt-11 lg:px-8">
+        {plan.founderPassExpiresAt && (
+          <p className="mb-4 text-sm leading-relaxed">
+            <strong>Founder Pass</strong> · Pro until {manilaDeadline(plan.founderPassExpiresAt)}.
+            <span className="block text-xs text-neutral-600">
+              {available.toLocaleString()} of {plan.allowance.toLocaleString()} scans available. No charge or automatic renewal.
+            </span>
+          </p>
+        )}
         {isFree ? (
           <>
             <fieldset
@@ -168,7 +177,7 @@ export function StudioPlanSummary({
                 <label key={tier} className="relative cursor-pointer">
                   <input
                     type="radio"
-                    name="studio-upgrade-tier"
+                    name={tierGroup}
                     value={tier}
                     checked={selected === tier}
                     onChange={() => setSelected(tier)}
@@ -265,7 +274,7 @@ export function StudioPlanSummary({
             </Link>
             <PaidPlanButton
               tier="pro"
-              activeTier={plan.tier}
+              activeTier={plan.billingTier}
               className="mx-auto mt-2 flex min-h-10 w-fit items-center text-sm underline underline-offset-4"
             >
               Switch to Pro at renewal
@@ -273,7 +282,7 @@ export function StudioPlanSummary({
           </div>
         ) : (
           <div className="mt-5">
-            {plan.tier === "pro" && (
+            {plan.billingTier === "pro" && (
               <p className="mb-2 text-xs text-neutral-600">
                 Review the prorated charge before changing plans.
               </p>
@@ -281,7 +290,7 @@ export function StudioPlanSummary({
             <PaidPlanButton
               key={nextTier}
               tier={nextTier}
-              activeTier={plan.tier}
+              activeTier={plan.billingTier}
               className={upgradeButton}
               onBusyChange={setCheckoutBusy}
             >

@@ -43,7 +43,7 @@ export async function POST(request: Request): Promise<Response> {
           })
     const plan = await studioPlan(user.id)
     if (body.action === "manage") {
-      if (!plan.pro) throw new InputError("No active paid plan to manage.", 409)
+      if (plan.billingTier === "free") throw new InputError("No active paid plan to manage.", 409)
       const session = await polar().customerSessions.create({
         external_customer_id: user.id,
         return_url: origin + "/pricing",
@@ -71,7 +71,7 @@ export async function POST(request: Request): Promise<Response> {
         409
       )
     if (!subscription) {
-      if (plan.pro)
+      if (plan.billingTier !== "free")
         throw new InputError(
           "Your paid subscription is syncing. Please try again shortly.",
           409
@@ -105,12 +105,12 @@ export async function POST(request: Request): Promise<Response> {
         )
       return finish({ kind: "checkout", url: checkout.url })
     }
-    if (!plan.pro || !productTier(subscription.product_id))
+    if (plan.billingTier === "free" || !productTier(subscription.product_id))
       throw new InputError(
         "Your payment is syncing. Please try again shortly.",
         409
       )
-    if (plan.tier === tier)
+    if (plan.billingTier === tier)
       throw new InputError("This is already your plan.", 409)
     if (subscription.status !== "active" || subscription.cancel_at_period_end)
       throw new InputError(

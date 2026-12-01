@@ -1,5 +1,70 @@
 # Wearthat backend
 
+## Founder Pass pilot
+
+To grant access in the live app, set `FOUNDER_PASS_DB_TARGET=hosted`,
+`FOUNDER_PASS_APP_URL=https://wearthat.fit`, and `FOUNDER_PASS_EMAIL_MODE=resend`
+in the operator's `.env.local`. The command uses the signed-in Supabase CLI and
+targets the project from `NEXT_PUBLIC_SUPABASE_URL`. Apply the Founder Pass
+migration first. Run `pnpm founder-pass grant tester@example.com` after signup.
+Repeating it preserves the expiry and skips email already accepted by Resend.
+
+Ask an invited tester to sign up with Google and tell you the email they used.
+After signup, run the following from the project root against a **local** Supabase
+stack with the project migrations applied:
+
+```sh
+pnpm founder-pass grant tester@example.com
+pnpm founder-pass revoke tester@example.com
+```
+
+Use Node 24 and the PostgreSQL `psql` client. The command connects to
+`127.0.0.1:54322/postgres` as the local database administrator. Supply the
+local database password with `PGPASSWORD` or your PostgreSQL password file.
+`FOUNDER_PASS_DB_PORT` overrides the port for an isolated local fixture.
+The command reads `.env.local`. It also accepts an account UUID.
+
+The email must match one verified Auth account. A grant starts a single
+30-day window with the advertised Pro benefits. A repeat prints the existing
+expiry, including after revocation. Select the five participants manually.
+The pass uses a separate scan allowance from a subsequent purchase. Billing
+history and the option to purchase are independent of the pass.
+
+### Email and welcome
+
+Local setup defaults to `FOUNDER_PASS_EMAIL_MODE=preview`. A grant writes the
+exact email to the local preview path printed by the command. Previewing uses
+no API key. To exercise the Resend delivery path with a local verified fixture,
+set the following server-only values in `.env.local`:
+
+```dotenv
+FOUNDER_PASS_EMAIL_MODE=resend
+FOUNDER_PASS_FROM="WearThatFit <hello@wearthat.fit>"
+FOUNDER_PASS_APP_URL=http://localhost:3000
+RESEND_API_KEY=<your sending key>
+```
+
+In Resend, use a sending key for the verified `wearthat.fit` domain. For a
+provider smoke test use a local fixture whose confirmed email is
+`delivered@resend.dev` (Resend's simulated delivery recipient). With
+`resend` enabled the grant command sends to the verified email of the account
+you specify. Set the app URL to the intended recipient-facing origin before
+using real email. Return to `preview` for everyday local testing.
+
+If delivery fails, the grant remains active. Rerun the same grant after fixing
+the problem. The command uses a stable Resend idempotency key and stores the
+provider message ID after acceptance. If a prior attempt is more than 23 hours
+old and has no recorded message ID, check Resend's email log before attempting
+manual recovery. Revoking a pass does not send a welcome email.
+
+Opening a signed-in workspace shows the welcome dialog once per active pass.
+It waits for existing dialogs, gives the expiry date, and explains that there
+is no automatic renewal. The account menu retains the expiry afterward.
+
+To verify the database behavior on a migrated local stack, run
+`psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/founder_passes.sql`.
+The fixtures roll back. Set `FOUNDER_PASS_DB_TARGET=local` for local tests.
+
 Next.js renders the public feed and creator pages, verifies Google sessions, and mediates writes to Postgres and private Storage. The image worker runs separately, from the same checkout. The local environment file is ignored by Git.
 
 ## Configure

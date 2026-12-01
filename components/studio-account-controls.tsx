@@ -1,10 +1,12 @@
 "use client"
+import { DialogSurface } from "@/components/ui/dialog"
 
 import {
   StudioPlanSummary,
   type Membership,
 } from "@/components/studio-plan-summary"
 import { WardrobeIcon } from "@/components/wardrobe-icon"
+import { FounderWelcome } from "@/components/founder-welcome"
 import { Dialog } from "@base-ui/react/dialog"
 import { Popover } from "@base-ui/react/popover"
 import { ChevronDown, LogOut, Settings, X } from "lucide-react"
@@ -54,7 +56,11 @@ export function StudioAccountControls({
         if (controller.signal.aborted) return
         // Older installations return the original paid flag without a tier.
         const tier = plan.tier ?? (plan.pro ? "pro" : "free")
-        setResult({ handle, plan: { ...plan, tier }, pricing })
+        setResult({
+          handle,
+          plan: { ...plan, tier, billingTier: plan.billingTier ?? tier },
+          pricing,
+        })
         setFailed(false)
         lastSuccessfulRead = Date.now()
       } catch {
@@ -103,6 +109,11 @@ export function StudioAccountControls({
   )
   return (
     <>
+      <FounderWelcome
+        key={handle}
+        displayName={displayName}
+        pending={Boolean(membership?.plan.founderWelcomePending)}
+      />
       <Popover.Root>
         <Popover.Trigger
           aria-label="Open profile options"
@@ -133,10 +144,27 @@ export function StudioAccountControls({
                 </span>
               </Link>
               <div className="mt-1 border-t border-white/10 pt-1">
+                {membership?.plan.founderPassExpiresAt && (
+                  <p className="px-3 py-2 text-xs leading-relaxed text-neutral-300">
+                    Founder Pass · Pro until{" "}
+                    {manilaDeadline(membership.plan.founderPassExpiresAt)}.
+                    <span className="block">
+                      No charge or automatic renewal.
+                    </span>
+                  </p>
+                )}
                 {membership && isFree && (
                   <p className="px-3 py-2 text-xs leading-relaxed text-neutral-300">
-                    {Math.max(0, membership.plan.allowance - membership.plan.used - membership.plan.reserved)} free scans available
-                    <span className="block">Resets {manilaDeadline(membership.plan.reset)}.</span>
+                    {Math.max(
+                      0,
+                      membership.plan.allowance -
+                        membership.plan.used -
+                        membership.plan.reserved
+                    )}{" "}
+                    free scans available
+                    <span className="block">
+                      Resets {manilaDeadline(membership.plan.reset)}.
+                    </span>
                   </p>
                 )}
                 <Link
@@ -166,27 +194,41 @@ export function StudioAccountControls({
           <WardrobeIcon name="upgrade" size={15} />
           {membership ? (isFree ? "Upgrade" : "My plan") : "Plans"}
         </Dialog.Trigger>
-        <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/45 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:transition-opacity motion-safe:duration-200" />
-          <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1.5rem)] w-max max-w-[calc(100vw-1.5rem)] -translate-1/2 overflow-auto rounded-3xl bg-[#fafaf8] text-[#242522] shadow-2xl outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-safe:transition-[opacity,scale] motion-safe:duration-200">
-            <Dialog.Close
-              aria-label="Close plan details"
-              className="absolute top-2 right-2 z-10 grid size-10 place-items-center rounded-full bg-white/90 text-neutral-800 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-700"
-            >
-              <X size={18} />
-            </Dialog.Close>
-            <Dialog.Title className="sr-only">
-              {isFree ? "Upgrade your Studio plan" : "Your Studio plan"}
-            </Dialog.Title>
-            <Dialog.Description className="sr-only">
-              {isFree
-                ? "Compare Pro and Influencer upgrades"
-                : "Your membership and billing options"}
-            </Dialog.Description>
-            <StudioPlanSummary membership={membership} failed={failed} />
-          </Dialog.Popup>
-        </Dialog.Portal>
+        <PlanSurface membership={membership} failed={failed} />
       </Dialog.Root>
     </>
+  )
+}
+
+export function PlanSurface({
+  membership,
+  failed,
+}: {
+  membership: Membership | null
+  failed: boolean
+}): ReactElement {
+  return (
+    <DialogSurface
+      backdrop="fixed inset-0 z-50 bg-black/45 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:transition-opacity motion-safe:duration-200"
+      className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1.5rem)] w-max max-w-[calc(100vw-1.5rem)] -translate-1/2 overflow-auto rounded-3xl bg-[#fafaf8] text-[#242522] shadow-2xl outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-safe:transition-[opacity,scale] motion-safe:duration-200"
+    >
+      <Dialog.Close
+        aria-label="Close plan details"
+        className="absolute top-2 right-2 z-10 grid size-10 place-items-center rounded-full bg-white/90 text-neutral-800 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-700"
+      >
+        <X size={18} />
+      </Dialog.Close>
+      <Dialog.Title className="sr-only">
+        {membership?.plan.tier === "free"
+          ? "Upgrade your Studio plan"
+          : "Your Studio plan"}
+      </Dialog.Title>
+      <Dialog.Description className="sr-only">
+        {membership?.plan.tier === "free"
+          ? "Compare Pro and Influencer upgrades"
+          : "Your membership and billing options"}
+      </Dialog.Description>
+      <StudioPlanSummary membership={membership} failed={failed} />
+    </DialogSurface>
   )
 }

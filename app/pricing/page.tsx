@@ -80,7 +80,7 @@ export default async function PricingPage({
         </header>
         <PlanCards
           pricing={pricing}
-          current={plan?.tier}
+          current={plan?.billingTier}
           selected={query.tier}
         />
         <section aria-labelledby="compare" className="mt-16 md:mt-24">
