@@ -3,6 +3,7 @@ import { Geist_Mono, Inter } from "next/font/google"
 import { siteOrigin } from "@/lib/site-metadata"
 
 import "./globals.css"
+import { ContestTraffic } from "@/components/contest-traffic"
 import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@/lib/utils";
 
@@ -38,6 +39,7 @@ export default function RootLayout({
     >
       <body>
         <ThemeProvider>{children}</ThemeProvider>
+        <ContestTraffic />
       </body>
     </html>
   )
