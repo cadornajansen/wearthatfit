@@ -1,4 +1,4 @@
-# wearthat
+# wearthatfit
 
 Write the name in lowercase. Pair the wordmark with “Same clothes. New outfit.” for the landing page and “Remix your wardrobe.” for Studio.
 

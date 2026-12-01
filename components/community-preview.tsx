@@ -1,3 +1,4 @@
+import Link from "next/link"
 import Image from "next/image"
 import type { CSSProperties, ReactElement } from "react"
 import { StylePicker, type StudioLook } from "@/components/style-picker"
@@ -94,7 +95,7 @@ export function CommunityPreview(): ReactElement {
       <PhotoRow row={0} />
       <div className="mx-auto max-w-4xl px-5 py-8 text-center sm:py-12">
         <p className="text-sm font-semibold text-[#2351c2]">
-          Discover · Community preview
+          Discover
         </p>
         <h2
           id="discover-title"
@@ -106,8 +107,7 @@ export function CommunityPreview(): ReactElement {
           Remix their fits.
         </h2>
         <p data-enter="1" className="mx-auto mt-5 max-w-[46ch] text-sm leading-relaxed text-balance text-neutral-600 sm:text-base">
-          We’re building a place to share daily outfits and save the looks you
-          love. Pick a sample Mood and try your own take in Studio.
+          Explore outfits and save inspiration for your wardrobe.{" "}<Link href="/discover" className="underline">Browse Discover</Link>
         </p>
         <div
           aria-label="Sample Moods to remix"

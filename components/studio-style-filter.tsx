@@ -23,8 +23,10 @@ const styles: { value: Style; label: string }[] = [
 export function StudioStyleFilter({
   style,
   onChange,
+  available,
 }: {
   style: Style
+  available: Style[]
   onChange: (style: Style) => void
 }): ReactElement {
   return (
@@ -55,7 +57,12 @@ export function StudioStyleFilter({
       >
         <SelectGroup>
           {styles.map(({ value, label }) => (
-            <SelectItem key={value} value={value} className="min-h-11">
+            <SelectItem
+              key={value}
+              value={value}
+              disabled={!available.includes(value)}
+              className="min-h-11"
+            >
               {label}
             </SelectItem>
           ))}

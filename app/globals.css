@@ -9,10 +9,23 @@
   --animate-ink-reveal: ink-reveal 1s cubic-bezier(.35, 0, .3, 1) both;
   --animate-surface-fade: surface-fade 1s linear both;
   --animate-portrait-loop: portrait-loop 52s linear infinite;
+  --animate-launch-code: launch-code 8s ease-in-out infinite;
+  --animate-garment-sweep: garment-sweep 2.8s ease-in-out infinite alternate;
+
+  @keyframes garment-sweep {
+    from { translate: 0 calc(-100% + 2px); }
+    to { translate: 0 0; }
+  }
 
   @keyframes portrait-loop {
     from { transform: translateX(0); }
     to { transform: translateX(-50%); }
+  }
+
+  @keyframes launch-code {
+    0%, 44%, 100% { opacity: 1; transform: translateY(0); }
+    50%, 70% { opacity: 0; transform: translateY(-100%); }
+    71%, 94% { opacity: 0; transform: translateY(100%); }
   }
 
   @keyframes surface-fade {

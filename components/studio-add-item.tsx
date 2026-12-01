@@ -1,246 +1,513 @@
 "use client"
 
-import { playStudioSound } from "@/lib/studio-sound"
-import { ImagePlus, Plus, X } from "lucide-react"
-import Image from "next/image"
 import {
-  useId,
+  useEffect,
+  useEffectEvent,
   useRef,
   useState,
-  type FormEvent,
   type ReactElement,
 } from "react"
-import type { Garment, Slot } from "@/lib/studio-wardrobe"
+import { createPortal } from "react-dom"
+import {
+  Check,
+  CircleAlert,
+  ImagePlus,
+  LoaderCircle,
+  Plus,
+  X,
+} from "lucide-react"
+import Image from "next/image"
+import { useRouter } from "next/navigation"
+import {
+  Dialog,
+  DialogContent,
+  DialogTrigger,
+  DialogClose,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog"
+import { GarmentReview, scanButton } from "@/components/garment-review"
+import { GarmentScanProgress } from "@/components/garment-scan-progress"
+import {
+  message,
+  readResponse,
+  studioAction,
+  uploadImage,
+} from "@/lib/studio-client"
+import { playStudioSound } from "@/lib/studio-sound"
+import type { StudioJob } from "@/lib/backend/types"
+import type { Garment } from "@/lib/studio-wardrobe"
 
-const photoTypes = ["image/jpeg", "image/png", "image/webp"]
-const fieldClass =
-  "min-h-11 w-full rounded-lg border border-black/15 bg-white px-3 text-sm text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-
-async function preparePhoto(file: File): Promise<string> {
-  if (!photoTypes.includes(file.type)) {
-    throw new Error("Choose a JPG, PNG, or WebP photo.")
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    throw new Error("Choose a photo smaller than 10 MB.")
-  }
-  const url = URL.createObjectURL(file)
-  try {
-    const photo = new window.Image()
-    photo.src = url
-    await photo.decode()
-    const scale = Math.min(
-      1,
-      640 / Math.max(photo.naturalWidth, photo.naturalHeight)
-    )
-    const canvas = document.createElement("canvas")
-    canvas.width = Math.max(1, Math.round(photo.naturalWidth * scale))
-    canvas.height = Math.max(1, Math.round(photo.naturalHeight * scale))
-    const context = canvas.getContext("2d")
-    if (!context) throw new Error()
-    context.drawImage(photo, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL("image/webp", 0.8)
-  } catch {
-    throw new Error("Couldn't read this photo. Try another image.")
-  } finally {
-    URL.revokeObjectURL(url)
-  }
+type Props = {
+  onAdd: (garment: Garment) => void
+  userId: string
+  uploadTermsAccepted: boolean
+  resumeJob?: StudioJob
+  importPiece?: Garment
 }
-
 export function StudioAddItem({
   onAdd,
-}: {
-  onAdd: (garment: Garment) => void
-}): ReactElement {
-  const titleId = useId()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const form = useRef<HTMLFormElement>(null)
-  const revision = useRef(0)
-  const [photo, setPhoto] = useState("")
-  const [loading, setLoading] = useState(false)
+  userId,
+  uploadTermsAccepted,
+  resumeJob,
+  importPiece,
+}: Props): ReactElement {
+  const router = useRouter()
+  const [acceptedHere, setAcceptedHere] = useState<string | null>(null)
+  const needsAgreement = !uploadTermsAccepted && acceptedHere !== userId
+  const [open, setOpen] = useState(false)
+  const [photo, setPhoto] = useState(
+    importPiece?.art.kind === "photo" ? importPiece.art.src : ""
+  )
+  const [file, setFile] = useState<File>()
+  const [job, setJob] = useState<StudioJob | null>(resumeJob ?? null)
+  const [jobId, setJobId] = useState(resumeJob?.id ?? "")
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-
-  async function choosePhoto(file: File | undefined): Promise<void> {
-    const current = ++revision.current
-    setPhoto("")
-    setError("")
-    setLoading(Boolean(file))
-    if (!file) return
-    try {
-      const resized = await preparePhoto(file)
-      if (revision.current === current) setPhoto(resized)
-    } catch (cause) {
-      if (revision.current === current) {
-        setError(cause instanceof Error ? cause.message : "Try another photo.")
+  const [retry, setRetry] = useState(0)
+  const [readyToastId, setReadyToastId] = useState("")
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const requestKey = useRef("")
+  const retryingJob = useRef("")
+  const source = useRef("")
+  const storageKey =
+    "wearthat.scan." + userId + "." + (importPiece?.id ?? "studio")
+  const notifyIfReady = useEffectEvent((result: StudioJob): void => {
+    if (
+      !open &&
+      result.status === "ready" &&
+      result.id === jobId &&
+      job?.status !== "ready"
+    )
+      setReadyToastId(result.id)
+  })
+  useEffect(
+    () => () => {
+      if (photo.startsWith("blob:")) URL.revokeObjectURL(photo)
+    },
+    [photo]
+  )
+  useEffect(() => {
+    const id = jobId || sessionStorage.getItem(storageKey)
+    if (!id || needsAgreement) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    async function poll(): Promise<void> {
+      try {
+        const response = await fetch("/api/jobs/" + id, {
+          cache: "no-store",
+          signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
+        if (response.status === 404) {
+          setJob(null)
+          setJobId("")
+          setError("")
+          sessionStorage.removeItem(storageKey)
+          return
+        }
+        const result = await readResponse<StudioJob>(response)
+        if (controller.signal.aborted) return
+        setJob(result)
+        setError("")
+        if (result.reviewed_at) {
+          setJob(null)
+          setJobId("")
+          sessionStorage.removeItem(storageKey)
+          return
+        }
+        if (!jobId) setJobId(result.id)
+        notifyIfReady(result)
+        if (result.status === "queued" || result.status === "running")
+          timer = setTimeout(() => void poll(), 2000)
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          setError(message(e))
+          timer = setTimeout(() => void poll(), 10000)
+        }
       }
+    }
+    void poll()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [jobId, retry, storageKey, needsAgreement])
+  async function acceptTerms(): Promise<void> {
+    setBusy(true)
+    setError("")
+    try {
+      await studioAction("acceptUploadTerms", { agree: true })
+      setAcceptedHere(userId)
+      router.refresh()
+    } catch (cause) {
+      setError(message(cause))
     } finally {
-      if (revision.current === current) setLoading(false)
+      setBusy(false)
     }
   }
-
-  function resetDialog(): void {
-    // A previous file may finish decoding after the dialog has closed.
-    revision.current += 1
-    form.current?.reset()
-    setPhoto("")
+  function changeOpen(next: boolean): void {
+    setOpen(next)
+    if (next) {
+      setReadyToastId("")
+      playStudioSound("add")
+      if (
+        jobId &&
+        (error || job?.status === "ready" || job?.status === "failed")
+      )
+        setRetry((n) => n + 1)
+    }
+  }
+  function reset(): void {
+    sessionStorage.removeItem(storageKey)
+    setJobId("")
+    setJob(null)
     setError("")
-    setLoading(false)
+    source.current = ""
+    requestKey.current = ""
+    setPhoto(importPiece?.art.kind === "photo" ? importPiece.art.src : "")
+    setFile(undefined)
   }
-
-  function submit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault()
-    const values = new FormData(event.currentTarget)
-    const name = String(values.get("name") ?? "").trim()
-    if (!name || !photo || loading) return
-    const slot: Slot = values.get("slot") === "pants" ? "pants" : "top"
-    const style = values.get("style") === "Formal" ? "Formal" : "Streetwear"
-    const uniqueId = Array.from(
-      crypto.getRandomValues(new Uint32Array(4))
-    ).join("-")
-    playStudioSound("submit")
-    onAdd({
-      id: `photo-${uniqueId}`,
-      name,
-      slot,
-      style,
-      art: { kind: "photo", src: photo },
-    })
-    dialog.current?.close()
+  async function scan(): Promise<void> {
+    if (needsAgreement || busy || (!photo && !source.current)) return
+    setBusy(true)
+    setError("")
+    try {
+      requestKey.current ||= crypto.randomUUID()
+      for (;;) {
+        const admission = await readResponse<{
+          waiting?: boolean
+          jobId?: string
+        }>(
+          await fetch("/api/scans/reserve", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ requestKey: requestKey.current }),
+          })
+        )
+        if (admission.jobId) {
+          setJobId(admission.jobId)
+          return
+        }
+        if (!admission.waiting) break
+        setError("Waiting for another photo to finish processing…")
+        await new Promise((resolve) => setTimeout(resolve, 2000))
+      }
+      setError("")
+      source.current ||= await uploadImage(
+        file ?? (await (await fetch(photo)).blob()),
+        "source",
+        requestKey.current
+      )
+      const { id } = await readResponse<{ id: string }>(
+        await fetch("/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: "extract",
+            inputId: source.current,
+            requestKey: requestKey.current,
+          }),
+        })
+      )
+      sessionStorage.setItem(storageKey, id)
+      setJob(null)
+      setJobId(id)
+    } catch (e) {
+      await fetch("/api/scans/reserve", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestKey: requestKey.current }),
+      }).catch(() => undefined)
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
   }
-
+  const waiting = Boolean(
+    jobId && (!job || job.status === "queued" || job.status === "running")
+  )
+  const review = job?.status === "ready"
+  const scanning = !needsAgreement && (waiting || (busy && !review))
+  let triggerLabel = importPiece ? "Review " + importPiece.name : "Add item"
+  let TriggerIcon = Plus
+  if (!needsAgreement) {
+    if (scanning && !error) {
+      TriggerIcon = LoaderCircle
+      if (busy) triggerLabel = "Sending…"
+      else if (job?.status === "queued") triggerLabel = "Queued"
+      else if (job?.scan_stage === "categorizing")
+        triggerLabel = "Categorizing…"
+      else if (job?.scan_stage === "preparing") triggerLabel = "Preparing…"
+      else triggerLabel = "Scanning…"
+    } else if (review) {
+      triggerLabel = "Review items"
+      TriggerIcon = Check
+    } else if (job?.status === "failed" || (waiting && error)) {
+      triggerLabel = "Check scan"
+      TriggerIcon = CircleAlert
+    }
+  }
   return (
-    <>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-black/15 bg-linear-to-b from-[#fffefa] to-[#eeeee9] px-3.5 text-sm font-medium text-neutral-800 shadow-[inset_0_1px_0_white,0_1px_2px_#15151112] hover:to-[#e4e4df] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-blue-600 active:translate-y-px sm:px-4"
-        onClick={() => {
-          playStudioSound("add")
-          dialog.current?.showModal()
-        }}
+    <Dialog open={open} onOpenChange={changeOpen}>
+      <DialogTrigger
+        ref={triggerRef}
+        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#20211e] bg-[linear-gradient(120deg,#ffffff08,transparent_50%),linear-gradient(#41423f,#292a27_49%,#242522_51%,#191a18)] px-3.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_#747570,inset_0_-1px_0_#121310,0_2px_3px_#0002] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-blue-600 active:translate-y-px active:shadow-[inset_0_2px_4px_#0009] sm:px-4"
       >
-        <Plus aria-hidden="true" size={16} /> Add item
-      </button>
-      <dialog
-        ref={dialog}
-        aria-labelledby={titleId}
-        onClose={resetDialog}
-        className="fixed inset-0 m-auto max-h-[90dvh] w-[min(92vw,27rem)] overflow-y-auto rounded-3xl border border-black/10 bg-[#fafaf7] p-0 text-left text-neutral-900 shadow-2xl backdrop:bg-black/40"
-      >
-        <form ref={form} onSubmit={submit} className="space-y-5 p-5 sm:p-6">
-          <div className="flex items-center justify-between">
-            <h2
-              id={titleId}
-              className="text-2xl font-semibold tracking-[-0.055em]"
-            >
-              Add item
-            </h2>
+        <TriggerIcon
+          aria-hidden="true"
+          size={16}
+          className={
+            scanning && !error
+              ? "shrink-0 text-[#aac4ff] motion-safe:animate-spin"
+              : "shrink-0"
+          }
+        />
+        <span className={review ? "whitespace-nowrap" : undefined} aria-live={open ? "off" : "polite"}>
+          {triggerLabel}
+        </span>
+      </DialogTrigger>
+      {!open &&
+        !needsAgreement &&
+        review &&
+        readyToastId === job.id &&
+        createPortal(
+          <aside
+            aria-label="Scan notification"
+            className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-2xl bg-neutral-900 py-1.5 pr-1.5 pl-3.5 text-white shadow-xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 sm:right-6 sm:bottom-6 sm:left-auto sm:mx-0"
+          >
+            <Check
+              aria-hidden="true"
+              size={16}
+              className="shrink-0 text-[#abc3ff]"
+            />
+            <span className="text-sm font-medium">Scan complete</span>
             <button
               type="button"
-              aria-label="Close add item"
-              onClick={() => {
-                playStudioSound("close")
-                dialog.current?.close()
-              }}
-              className="grid size-11 place-items-center rounded-full hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-blue-600"
+              onClick={() => triggerRef.current?.click()}
+              className="ml-1 min-h-10 rounded-xl bg-white px-3 text-xs font-semibold text-neutral-900 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300"
             >
-              <X aria-hidden="true" size={18} />
+              Review outfit
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss scan notification"
+              onClick={() => {
+                setReadyToastId("")
+                triggerRef.current?.focus()
+              }}
+              className="grid size-10 shrink-0 place-items-center rounded-xl text-neutral-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-blue-300"
+            >
+              <X aria-hidden="true" size={15} />
+            </button>
+          </aside>,
+          document.body
+        )}
+      <DialogContent compact={(review || scanning) && !needsAgreement}>
+        <div
+          className={
+            (review || scanning) && !needsAgreement
+              ? "flex items-center justify-between gap-2"
+              : "mb-4 flex items-center justify-between gap-2"
+          }
+        >
+          <DialogTitle className="text-xl font-semibold tracking-tight">
+            {needsAgreement
+              ? "Before your first upload"
+              : review
+                ? "Review pieces"
+                : scanning
+                  ? "Outfit scan"
+                  : "Add item"}
+          </DialogTitle>
+          <DialogClose
+            aria-label="Close add item"
+            className="grid size-11 place-items-center rounded-full hover:bg-black/5"
+          >
+            <X size={18} />
+          </DialogClose>
+        </div>
+        <DialogDescription
+          className={
+            review && !needsAgreement
+              ? "sr-only"
+              : "mb-4 text-sm leading-relaxed text-neutral-600"
+          }
+        >
+          {needsAgreement
+            ? "Please review our Terms and Privacy Policy, including how we process your wardrobe photos. Choose Agree and continue to accept them."
+            : review
+              ? "Choose the pieces to keep in your wardrobe."
+              : scanning
+                ? waiting
+                  ? "You can close this window and return to your scan."
+                  : "Sending your photo to the studio."
+                : "Upload a photo of one outfit or a single piece, then choose what to add to your wardrobe."}
+        </DialogDescription>
+        {needsAgreement ? (
+          <button
+            type="button"
+            className={scanButton + " w-full"}
+            disabled={busy}
+            onClick={() => void acceptTerms()}
+          >
+            {busy ? "Saving…" : "Agree and continue"}
+          </button>
+        ) : review && job ? (
+          <GarmentReview
+            key={job.id}
+            job={job}
+            onFinish={(pieces) => {
+              reset()
+              setOpen(false)
+              pieces.forEach(onAdd)
+              playStudioSound("submit")
+            }}
+          />
+        ) : scanning ? (
+          <GarmentScanProgress
+            job={job}
+            photo={
+              photo || (job?.source_id ? "/api/media/" + job.source_id : "")
+            }
+            submitting={busy}
+            paused={Boolean(error)}
+          />
+        ) : job?.status === "failed" ? (
+          <div className="grid gap-3">
+            <p role="status" className="text-sm">
+              {job.error}
+            </p>
+            <button
+              className={scanButton}
+              onClick={() => {
+                const id = job.source_id
+                if (id) {
+                  if (retryingJob.current !== job.id) {
+                    requestKey.current = crypto.randomUUID()
+                    retryingJob.current = job.id
+                  }
+                  source.current = id
+                  void scan()
+                }
+              }}
+              disabled={busy}
+            >
+              Retry scan
+            </button>
+            <button
+              className="min-h-11 text-sm"
+              disabled={busy}
+              onClick={reset}
+            >
+              Choose another photo
             </button>
           </div>
-          <div>
-            <label className="relative flex min-h-28 cursor-pointer items-center gap-4 rounded-xl border border-dashed border-neutral-400 bg-white px-4 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-600">
+        ) : (
+          <div className="grid gap-4">
+            <label className="relative flex min-h-28 items-center gap-4 rounded-xl border border-dashed border-neutral-400 bg-white p-4 focus-within:outline-2 focus-within:outline-blue-600">
               {photo ? (
                 <Image
                   src={photo}
-                  alt=""
+                  alt="Selected photo"
                   width={64}
                   height={72}
                   unoptimized
                   className="h-[4.5rem] w-16 rounded object-contain"
                 />
               ) : (
-                <ImagePlus
-                  aria-hidden="true"
-                  size={25}
-                  strokeWidth={1.5}
-                  className="text-neutral-500"
-                />
+                <ImagePlus className="size-6 text-neutral-500" />
               )}
               <span>
                 <span className="block text-sm font-semibold">
-                  {photo ? "Change photo" : "Choose a photo"}
+                  {importPiece
+                    ? importPiece.name
+                    : photo
+                      ? "Change photo"
+                      : "Choose a photo"}
                 </span>
-                <span className="mt-1 block text-xs text-neutral-600">
+                <span className="text-xs text-neutral-600">
                   JPG, PNG or WebP · Up to 10 MB
                 </span>
               </span>
-              <input
-                type="file"
-                onClick={() => playStudioSound("photo")}
-                accept={photoTypes.join(",")}
-                aria-label="Garment photo"
-                required
-                autoFocus
-                onChange={(event) =>
-                  void choosePhoto(event.currentTarget.files?.[0])
-                }
-                className="absolute inset-0 size-full cursor-pointer opacity-0"
-              />
+              {!importPiece && (
+                <input
+                  type="file"
+                  aria-label="Garment photo"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={busy}
+                  className="absolute inset-0 size-full cursor-pointer opacity-0"
+                  onChange={(e) => {
+                    const selected = e.target.files?.[0]
+                    e.target.value = ""
+                    if (!selected) return
+                    reset()
+                    if (
+                      !["image/jpeg", "image/png", "image/webp"].includes(
+                        selected.type
+                      ) ||
+                      selected.size > 10 * 1024 * 1024
+                    ) {
+                      setError("Choose a JPG, PNG or WebP up to 10 MB.")
+                      return
+                    }
+                    setFile(selected)
+                    setPhoto(URL.createObjectURL(selected))
+                  }}
+                />
+              )}
             </label>
-            <p
-              role="status"
-              className="mt-1 text-xs text-neutral-600 empty:hidden"
+            <button
+              className={scanButton}
+              disabled={busy || !photo}
+              onClick={() => void scan()}
             >
-              {loading ? "Preparing photo…" : ""}
-            </p>
-            <p role="alert" className="mt-1 text-sm text-red-700 empty:hidden">
-              {error}
-            </p>
+              {busy ? "Submitting…" : "Scan photo"}
+            </button>
           </div>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Item name
-            <input
-              name="name"
-              required
-              maxLength={60}
-              pattern={".*\\S.*"}
-              title="Enter an item name."
-              placeholder="White linen shirt"
-              className={fieldClass}
-            />
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1.5 text-sm font-medium">
-              Category
-              <select name="slot" defaultValue="top" className={fieldClass}>
-                <option value="top">Top</option>
-                <option value="pants">Pants</option>
-              </select>
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Style
-              <select
-                name="style"
-                defaultValue="Streetwear"
-                className={fieldClass}
-              >
-                <option>Streetwear</option>
-                <option>Formal</option>
-              </select>
-            </label>
-          </div>
-          <p className="text-xs leading-relaxed text-neutral-600">
-            Your photo stays in this browser. Save a fit with this item to keep
-            it for next time.
-          </p>
+        )}
+        {(review || waiting) && !importPiece && !busy && (
           <button
-            type="submit"
-            disabled={!photo || loading}
-            className="min-h-11 w-full rounded-xl bg-neutral-900 px-4 text-sm font-semibold text-white hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:bg-neutral-200 disabled:text-neutral-500"
+            className="mt-3 min-h-11 w-full rounded-xl border text-sm"
+            onClick={reset}
           >
-            Add to rack
+            Scan another photo
           </button>
-        </form>
-      </dialog>
-    </>
+        )}
+        {error && (
+          <div role="alert" className="mt-3 text-sm text-red-700">
+            {error}
+            {waiting && !needsAgreement && (
+              <button
+                onClick={() => setRetry((n) => n + 1)}
+                className="ml-2 underline"
+              >
+                Check again
+              </button>
+            )}
+          </div>
+        )}
+        <p className="mt-3 text-center text-xs text-neutral-600">
+          <a
+            href="/terms"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 hover:text-neutral-900"
+          >
+            Terms
+          </a>
+          {" & "}
+          <a
+            href="/privacy#wardrobe-photos"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 hover:text-neutral-900"
+          >
+            Privacy
+          </a>
+          {" apply."}
+        </p>
+      </DialogContent>
+    </Dialog>
   )
 }

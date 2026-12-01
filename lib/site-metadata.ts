@@ -1,8 +1,10 @@
 import type { Metadata } from "next"
 
+export const siteName = "wearthatfit"
 export const siteOrigin = "https://wearthat.fit"
 export const publicPaths = [
   "/",
+  "/pricing",
   "/studio",
   "/roadmap",
   "/support",
@@ -24,8 +26,8 @@ export function pageMetadata(
     width: 1200,
     height: 630,
     alt: studio
-      ? "wearthat Studio — Remix your wardrobe. A racing jersey paired with charcoal jeans."
-      : "wearthat — Same clothes. New outfit. An ivory shirt paired with sage cargos.",
+      ? `${siteName} Studio — Remix your wardrobe. A racing jersey paired with charcoal jeans.`
+      : `${siteName} — Same clothes. New outfit. An ivory shirt paired with sage cargos.`,
   }
   return {
     title,
@@ -33,7 +35,7 @@ export function pageMetadata(
     alternates: { canonical: new URL(path, siteOrigin).href },
     openGraph: {
       type: "website",
-      siteName: "wearthat",
+      siteName,
       locale: "en_US",
       url: new URL(path, siteOrigin).href,
       title,

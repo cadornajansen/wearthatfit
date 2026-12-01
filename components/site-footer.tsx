@@ -1,4 +1,6 @@
+import { siteName } from "@/lib/site-metadata"
 import Link from "next/link"
+import { StudioEntryLink } from "@/components/studio-entry-link"
 import type { ReactElement } from "react"
 
 const groups = [
@@ -9,6 +11,7 @@ const groups = [
       ["Back to the rack", "/#clothes-rack"],
       ["Wardrobe", "/#wardrobe"],
       ["Discover", "/#discover"],
+      ["Pricing", "/pricing"],
     ],
   },
   {
@@ -36,7 +39,7 @@ export function SiteFooter(): ReactElement {
           <div className="col-span-3 md:col-span-1">
             <Link
               href="/"
-              aria-label="wearthat home"
+              aria-label={siteName + " home"}
               className="inline-flex items-center gap-2 text-2xl font-semibold tracking-[-0.07em]"
             >
               <svg
@@ -46,7 +49,7 @@ export function SiteFooter(): ReactElement {
               >
                 <path d="M256 256H128L0 128h128zM256 128H128L0 0h128z" />
               </svg>
-              wearthat
+              {siteName}
             </Link>
             <p className="mt-3 max-w-60 text-sm leading-relaxed text-neutral-600">
               An outfit studio for the clothes you already own.
@@ -68,22 +71,25 @@ export function SiteFooter(): ReactElement {
                 {title}
               </h2>
               <ul className="space-y-1">
-                {links.map(([label, href]) => (
-                  <li key={href}>
-                    <Link
-                      className="inline-block py-1 text-sm hover:underline hover:underline-offset-4"
-                      href={href}
-                    >
-                      {label}
-                    </Link>
-                  </li>
-                ))}
+                {links.map(([label, href]) => {
+                  const FooterLink = href === "/studio" ? StudioEntryLink : Link
+                  return (
+                    <li key={href}>
+                      <FooterLink
+                        className="inline-block py-1 text-sm hover:underline hover:underline-offset-4"
+                        href={href}
+                      >
+                        {label}
+                      </FooterLink>
+                    </li>
+                  )
+                })}
               </ul>
             </nav>
           ))}
         </div>
         <div className="mt-8 flex items-center justify-between border-t border-black/10 pt-5 text-xs text-neutral-600">
-          <span>© 2026 wearthat</span>
+          <span>© 2026 {siteName}</span>
           <a href="#top" className="py-2 hover:underline">
             Back to top ↑
           </a>

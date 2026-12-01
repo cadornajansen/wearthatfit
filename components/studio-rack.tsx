@@ -1,7 +1,8 @@
 "use client"
 
+import { WardrobeIcon } from "@/components/wardrobe-icon"
 import { playStudioSound } from "@/lib/studio-sound"
-import Image from "next/image"
+import { GarmentImage } from "@/components/garment-image"
 import { ChevronLeft, ChevronRight, LockKeyhole } from "lucide-react"
 import {
   useEffect,
@@ -23,40 +24,34 @@ import type { Garment, Slot } from "@/lib/studio-wardrobe"
 export function GarmentArt({
   garment,
   className = "",
+  selected,
 }: {
   garment: Garment
   className?: string
+  selected?: boolean
 }): ReactElement {
   const top = garment.slot === "top"
   const shape = top ? "aspect-square" : "aspect-[5/6]"
 
-  if (garment.art.kind === "sheet") {
-    const sheet = top
-      ? "bg-[url('/studio/tops.webp')] bg-size-[500%_100%]"
-      : "bg-[url('/studio/pants.webp')] bg-size-[400%_100%]"
-
-    return (
-      <span
-        aria-hidden="true"
-        className={`block bg-no-repeat ${shape} ${sheet} ${className}`}
-        style={{
-          backgroundPositionX: `${(garment.art.index * 100) / (top ? 4 : 3)}%`,
-        }}
-      />
-    )
-  }
-
+  const src =
+    garment.art.kind === "sheet"
+      ? top
+        ? "/studio/tops.webp"
+        : "/studio/pants.webp"
+      : garment.art.src
   return (
-    <span className={`relative block ${shape} ${className}`}>
-      <Image
-        src={garment.art.src}
-        alt=""
-        fill
-        unoptimized
-        draggable={false}
-        className="object-contain"
-      />
-    </span>
+    <GarmentImage
+      key={src}
+      src={src}
+      slot={garment.slot}
+      selected={selected}
+      frame={
+        garment.art.kind === "sheet"
+          ? { index: garment.art.index, count: top ? 5 : 4 }
+          : undefined
+      }
+      className={`${shape} ${className}`}
+    />
   )
 }
 
@@ -75,6 +70,7 @@ type Gesture = {
   x: number
   y: number
   start: number
+  spacing: number
   dragging: boolean
 }
 
@@ -82,24 +78,27 @@ const arrowStyle =
   "absolute top-1/2 z-40 grid size-11 -translate-y-1/2 place-items-center rounded-full text-[#353935] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2753bf] disabled:opacity-30 after:absolute after:inset-1.5 after:-z-10 after:rounded-full after:border after:border-black/12 after:bg-[#fbfbf9] after:shadow-[0_1px_2px_#0000000d] hover:after:bg-white"
 // Percentages align the torso hem and waistband inside each transparent cutout.
 const closetWaistOffsets: Record<string, [number, number]> = {
-  "ivory-button-shirt": [-2, 17],
-  "chest-logo-tee": [0, 18],
-  "leather-clasp-jacket": [-2, 17],
-  "king-jersey": [-1, 22],
-  "racing-long-sleeve": [-2, 13],
-  "diagonal-fleece": [0, 23],
-  "cream-wide-trousers": [2, -7],
-  "sage-pocket-cargos": [1, -7],
-  "washed-charcoal-jeans": [-11, -7],
-  "black-wide-trousers": [-1.5, -7],
-  "black-pleat-pants": [1.5, -7],
-  "side-stripe-pants": [-0.5, -7],
+  "/studio/closet/ivory-button-shirt.webp": [-2, 17],
+  "/studio/closet/chest-logo-tee.webp": [0, 18],
+  "/studio/closet/leather-clasp-jacket.webp": [-2, 17],
+  "/studio/closet/king-jersey.webp": [-1, 22],
+  "/studio/closet/racing-long-sleeve.webp": [-2, 13],
+  "/studio/closet/diagonal-fleece.webp": [0, 23],
+  "/studio/closet/cream-wide-trousers.webp": [2, -7],
+  "/studio/closet/sage-pocket-cargos.webp": [1, -7],
+  "/studio/closet/washed-charcoal-jeans.webp": [2.2, -7],
+  "/studio/closet/black-wide-trousers.webp": [-1.5, -7],
+  "/studio/closet/black-pleat-pants.webp": [1.5, -7],
+  "/studio/closet/side-stripe-pants.webp": [-0.5, -7],
 }
 
 function artOffset(garment: Garment): [number, number] {
   if (garment.art.kind === "photo") return [0, 0]
-  const waist = closetWaistOffsets[garment.id]
-  if (waist) return waist
+  // Account wardrobes assign their own IDs to the same catalog artwork.
+  if (garment.art.kind === "image") {
+    const waist = closetWaistOffsets[garment.art.src]
+    if (waist) return waist
+  }
   if (garment.slot === "pants")
     return [0, garment.art.kind === "sheet" ? -12 : -7]
   if (garment.art.kind === "image") return [0, 5.5]
@@ -200,8 +199,7 @@ function RackTrack({
       dragged.current = true
       event.currentTarget.setPointerCapture(event.pointerId)
     }
-    const spacing = event.currentTarget.clientWidth / 3
-    paint(active.start - Math.max(-1, Math.min(1, dx / spacing)))
+    paint(active.start - Math.max(-1, Math.min(1, dx / active.spacing)))
   }
 
   function endPointer(
@@ -234,6 +232,7 @@ function RackTrack({
           id={`rack-${slot}`}
           className="flex items-center gap-2 text-sm font-semibold tracking-[-0.035em] sm:text-base"
         >
+          <WardrobeIcon name={slot} size={16} />
           {top ? "Tops" : "Pants"}
           {locked && <LockKeyhole size={13} aria-label="Locked for remix" />}
         </h2>
@@ -253,11 +252,14 @@ function RackTrack({
         onPointerDown={(event) => {
           dragged.current = false
           if (!event.isPrimary || event.button !== 0 || count < 2) return
+          const slide = event.currentTarget.querySelector("button")
+          if (!slide?.offsetWidth) return
           gesture.current = {
             id: event.pointerId,
             x: event.clientX,
             y: event.clientY,
             start: visualPosition,
+            spacing: slide.offsetWidth,
             dragging: false,
           }
         }}
@@ -286,10 +288,10 @@ function RackTrack({
             const [x, y] = artOffset(item)
             const outside = Math.abs(position) > 1
             const size = top
-              ? "w-[min(46cqh,48cqw)]"
+              ? "w-[min(46cqh,78cqw)] sm:w-[min(46cqh,48cqw)]"
               : item.art.kind === "sheet"
-                ? "w-[min(53cqh,55cqw)]"
-                : "w-[min(50cqh,52cqw)]"
+                ? "w-[min(53cqh,88cqw)] sm:w-[min(53cqh,55cqw)]"
+                : "w-[min(50cqh,85cqw)] sm:w-[min(50cqh,52cqw)]"
             return (
               <button
                 key={sequence}
@@ -306,19 +308,23 @@ function RackTrack({
                   playStudioSound("fabric")
                   selectCursor(sequence)
                 }}
-                className={`absolute left-1/2 flex w-1/3 justify-center rounded-md outline-none ${top ? "bottom-0" : "top-0"} ${outside ? "pointer-events-none" : "pointer-events-auto"}`}
+                className={`absolute left-1/2 flex w-[57%] justify-center rounded-md outline-none sm:w-1/3 ${top ? "bottom-0" : "top-0"} ${outside ? "pointer-events-none" : "pointer-events-auto"}`}
                 style={{
                   transform: `translateX(${(distance - 0.5) * 100}%)`,
                   zIndex: position === 0 ? 1 : 0,
                 }}
               >
                 <span
-                  className={`pointer-events-none block shrink-0 ${top ? "origin-bottom" : "origin-top"} ${size}`}
+                  className={`pointer-events-none block shrink-0 max-sm:scale-[0.85] ${top ? "origin-bottom" : "origin-top"} ${size}`}
                   style={{
                     transform: `scale(${scale}) translate(${x}%, ${y}%)`,
                   }}
                 >
-                  <GarmentArt garment={item} className="w-full" />
+                  <GarmentArt
+                    garment={item}
+                    className="w-full"
+                    selected={position === 0}
+                  />
                 </span>
               </button>
             )

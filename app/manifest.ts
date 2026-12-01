@@ -1,9 +1,10 @@
+import { siteName } from "@/lib/site-metadata"
 import type { MetadataRoute } from "next"
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "wearthat — Outfit Studio",
-    short_name: "wearthat",
+    name: `${siteName} — Outfit Studio`,
+    short_name: siteName,
     description: "Mix and remix outfits with your wardrobe.",
     start_url: "/studio",
     display: "standalone",

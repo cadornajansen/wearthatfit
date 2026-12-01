@@ -1,15 +1,19 @@
+import { siteName } from "@/lib/site-metadata"
 import Image from "next/image"
-import Link from "next/link"
+import { StudioEntryLink } from "@/components/studio-entry-link"
 import { StyleStory } from "@/components/style-story"
 import { ArrowUpRight, Layers, Plus } from "lucide-react"
 import type { ReactElement } from "react"
 import { StylePicker } from "@/components/style-picker"
 import { CommunityPreview } from "@/components/community-preview"
+import { OfferDeadline, PlanCards } from "@/components/plan-cards"
+import type { RegionalPricing } from "@/lib/pricing"
+import Link from "next/link"
 
 const questions = [
   [
     "What can I try right now?",
-    "The rack and Studio use a sample wardrobe of five tops and four pairs of pants. Remix the rack for a suggested outfit, or open Studio to swap each piece yourself.",
+    "Remix the sample rack, or sign in to create and save outfits in your own Studio.",
   ],
   [
     "What makes something a Mood?",
@@ -17,7 +21,7 @@ const questions = [
   ],
   [
     "Can I add my own clothes?",
-    "Personal wardrobes and garment extraction from outfit photos are planned. For now, you can explore the sample pieces without uploading a photo or creating an account.",
+    "Sign in with Google to upload a garment or extract pieces from an outfit photo. You choose which pieces to keep.",
   ],
   [
     "Can I see an outfit on myself?",
@@ -30,7 +34,7 @@ const displayTitle =
   "text-balance text-[clamp(2.6rem,5.2vw,5rem)] leading-[0.98] font-medium tracking-[-0.067em]"
 
 const featureCard =
-  "flex min-w-0 flex-col overflow-hidden rounded-[1.35rem] border border-white/90 bg-white shadow-[0_10px_28px_-20px_#38446955]"
+  "flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-[1.35rem] border border-white/90 bg-white shadow-[0_10px_28px_-20px_#38446955]"
 const featureCopy = "px-5 pb-6 pt-4 lg:px-6"
 const featureTitle =
   "text-xl font-semibold leading-tight tracking-[-0.045em] text-[#242631]"
@@ -49,7 +53,7 @@ const garmentBubbles = [
 const pairingRow =
   "flex h-8 w-[68%] shrink-0 items-center justify-start gap-2 rounded-md border border-slate-100 bg-white/90 px-3 text-[0.69rem] font-medium text-slate-700 shadow-[0_2px_8px_#46547a09]"
 
-export function LandingSections(): ReactElement {
+export function LandingSections({ pricing }: { pricing: RegionalPricing }): ReactElement {
   return (
     <>
       <StyleStory />
@@ -64,7 +68,7 @@ export function LandingSections(): ReactElement {
         <div
           className={`${sectionWidth} grid gap-5 py-14 sm:py-20 md:grid-cols-3`}
         >
-          <article data-enter="0" className={featureCard}>
+          <article data-wardrobe-card="remix" className={featureCard}>
             <div
               aria-hidden="true"
               className="relative isolate h-52 overflow-hidden bg-linear-to-b from-[#f3f5f8] via-[#fafbfc] to-white"
@@ -81,6 +85,7 @@ export function LandingSections(): ReactElement {
               </svg>
               {garmentBubbles.map(([sheet, crop, position]) => (
                 <span
+                  data-garment
                   key={position}
                   className={`absolute grid size-10 -translate-x-1/2 place-items-center overflow-hidden rounded-full border border-white/90 shadow-[0_2px_6px_#4e62881a] ${position}`}
                 >
@@ -89,7 +94,7 @@ export function LandingSections(): ReactElement {
                   />
                 </span>
               ))}
-              <span className="absolute top-[6.9rem] left-1/2 grid size-14 -translate-x-1/2 place-items-center rounded-full border border-white/65 bg-linear-to-br from-[#16c3e4] via-[#3477ee] to-[#6558df] shadow-[inset_0_1px_1px_#ffffff9c,0_7px_12px_-4px_#414f9655]">
+              <span data-hanger className="absolute top-[6.9rem] left-1/2 grid size-14 -translate-x-1/2 place-items-center rounded-full border border-white/65 bg-linear-to-br from-[#16c3e4] via-[#3477ee] to-[#6558df] shadow-[inset_0_1px_1px_#ffffff9c,0_7px_12px_-4px_#414f9655]">
                 <Image
                   src="/remix-hanger.svg"
                   width={34}
@@ -111,12 +116,12 @@ export function LandingSections(): ReactElement {
             </div>
           </article>
 
-          <article data-enter="1" className={featureCard}>
+          <article data-wardrobe-card="pairing" className={featureCard}>
             <div
               aria-hidden="true"
               className="relative isolate grid h-52 grid-rows-[1fr_3.75rem_1fr] overflow-hidden bg-[radial-gradient(ellipse_at_86%_15%,#e7c4fa,transparent_53%),radial-gradient(ellipse_at_7%_25%,#10b1de,transparent_68%),linear-gradient(150deg,#5581ed,#5973e5_55%,#5b55d5)]"
             >
-              <div className="flex flex-col items-center justify-end gap-1.5 overflow-hidden rounded-b-[2.1rem] bg-linear-to-b from-white to-[#f5f6fa] pb-1 shadow-[0_4px_14px_#3549a518]">
+              <div data-pair-panel="top" className="flex flex-col items-center justify-end gap-1.5 overflow-hidden rounded-b-[2.1rem] bg-linear-to-b from-white to-[#f5f6fa] pb-1 shadow-[0_4px_14px_#3549a518]">
                 <span className={`${pairingRow} opacity-45`}>
                   <span className="size-2.5 rounded-full bg-[#4866c3]" /> Cobalt
                   long sleeve
@@ -127,9 +132,9 @@ export function LandingSections(): ReactElement {
                 </span>
               </div>
               <span className="place-self-center text-[clamp(1.2rem,2vw,1.6rem)] font-semibold tracking-[-0.055em] text-white">
-                Studio pairing
+                {Array.from("Studio pairing", (letter, index) => <span key={index} data-pair-letter>{letter}</span>)}
               </span>
-              <div className="flex flex-col items-center gap-1.5 overflow-hidden rounded-t-[2.1rem] bg-linear-to-b from-[#f4f5fa] to-white pt-1 shadow-[0_-4px_14px_#3549a517]">
+              <div data-pair-panel="bottom" className="flex flex-col items-center gap-1.5 overflow-hidden rounded-t-[2.1rem] bg-linear-to-b from-[#f4f5fa] to-white pt-1 shadow-[0_-4px_14px_#3549a517]">
                 <span className={pairingRow}>
                   <span className="size-2.5 rounded-full bg-[#324358]" />{" "}
                   Carpenter jeans
@@ -150,11 +155,12 @@ export function LandingSections(): ReactElement {
           </article>
 
           <article
-            data-enter="2"
+            data-wardrobe-card="mood"
             className={`${featureCard} relative isolate justify-between`}
           >
             <div
               aria-hidden="true"
+              data-mood-wash
               className="absolute inset-x-0 top-0 -z-10 h-56 bg-[radial-gradient(ellipse_at_95%_0%,#72d6ef,transparent_62%),radial-gradient(ellipse_at_10%_0%,#aa99f2,transparent_72%)]"
             />
             <div
@@ -180,6 +186,16 @@ export function LandingSections(): ReactElement {
         </div>
       </section>
       <CommunityPreview />
+      <section id="pricing" aria-labelledby="plans-title" className="scroll-mt-16 bg-[#f4f4f0]">
+        <div className={`${sectionWidth} py-16 md:py-24`}>
+          <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+            <h2 id="plans-title" className={displayTitle}>Studio plans</h2>
+            <Link href="/pricing#compare" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-4">Compare all features <ArrowUpRight size={15} /></Link>
+          </div>
+          <PlanCards pricing={pricing} compact />
+          <OfferDeadline pricing={pricing} />
+        </div>
+      </section>
 
       <section
         id="faq"
@@ -226,7 +242,7 @@ export function LandingSections(): ReactElement {
         <div
           className="relative isolate mx-auto max-w-7xl overflow-hidden rounded-3xl bg-[#e5fa70] px-6 py-9 text-[#171910] sm:px-12 sm:py-14 lg:px-16"
         >
-          <span aria-hidden="true" className="pointer-events-none absolute -bottom-[0.16em] -left-[0.04em] -z-10 text-[clamp(9rem,25vw,26rem)] leading-none font-semibold tracking-[-0.09em] text-white/25 select-none">wearthat</span>
+          <span aria-hidden="true" className="pointer-events-none absolute -bottom-[0.16em] -left-[0.04em] -z-10 text-[clamp(9rem,25vw,26rem)] leading-none font-semibold tracking-[-0.09em] text-white/25 select-none">{siteName}</span>
           <h2 data-enter="0" id="closing-title" className="flex flex-col items-start text-[clamp(2.8rem,6.2vw,5.8rem)] leading-[0.98] font-medium tracking-[-0.075em] lg:flex-row lg:items-center lg:gap-x-[0.18em]">
             <span>Same clothes.</span>{" "}
             <Image src="/studio/closet/ivory-button-shirt.webp" alt="" width={100} height={100} className="hidden size-[1.15em] -rotate-12 object-contain lg:block" />
@@ -234,7 +250,7 @@ export function LandingSections(): ReactElement {
             <Image src="/studio/closet/sage-pocket-cargos.webp" alt="" width={100} height={100} className="hidden size-[1.15em] rotate-12 object-contain lg:block" />
           </h2>
           <div data-enter="1" className="mt-7 flex items-center justify-between gap-2 lg:mt-12">
-            <Link href="/studio" className="inline-flex min-h-11 shrink-0 items-center gap-3 rounded-full bg-[#171910] px-5 text-sm font-medium text-white hover:bg-[#303427] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black">Open studio <ArrowUpRight size={16} aria-hidden="true" /></Link>
+            <StudioEntryLink className="inline-flex min-h-11 shrink-0 items-center gap-3 rounded-full bg-[#171910] px-5 text-sm font-medium text-white hover:bg-[#303427] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black">Open studio <ArrowUpRight size={16} aria-hidden="true" /></StudioEntryLink>
             <div aria-hidden="true" className="flex items-center lg:hidden">
               <Image src="/studio/closet/ivory-button-shirt.webp" width={80} height={80} alt="" className="size-14 -rotate-12 object-contain sm:size-20" />
               <Image src="/studio/closet/sage-pocket-cargos.webp" width={80} height={80} alt="" className="-ml-3 size-14 rotate-12 object-contain sm:size-20" />

@@ -1,9 +1,9 @@
-import { pageMetadata } from "@/lib/site-metadata"
+import { pageMetadata, siteName } from "@/lib/site-metadata"
 import type { ReactElement } from "react"
 
 export const metadata = pageMetadata(
   "/support",
-  "Support — wearthat",
+  `Support — ${siteName}`,
   "A quick guide to your wardrobe and saved fits.",
 )
 
@@ -16,7 +16,7 @@ export default function Page(): ReactElement {
       <p>
         In Studio, choose Add item and pick a JPG, PNG, or WebP photo up to 10
         MB. Name the piece, choose its category and style, then select Add to
-        rack. Save a fit with the piece to keep it in this browser.
+        rack to keep it in your private wardrobe.
       </p>
       <h2>How do I remix around one piece?</h2>
       <p>
@@ -31,10 +31,7 @@ export default function Page(): ReactElement {
       </p>
       <h2>Where did my saved fits go?</h2>
       <p>
-        Local fits belong to the browser and profile where you saved them. Try
-        the original device and browser. Clearing site data or closing a private
-        browsing session can remove those fits. If saving fails, check that your
-        browser allows site storage and has space available.
+        Sign in with the same Google account to see your private fits. For a fit saved in the old device-only Studio, open My library in the original browser and choose Import saved fits.
       </p>
       <h2>Still need help?</h2>
       <p>

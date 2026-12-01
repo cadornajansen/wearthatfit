@@ -1,9 +1,9 @@
-import { pageMetadata } from "@/lib/site-metadata"
+import { pageMetadata, siteName } from "@/lib/site-metadata"
 import type { ReactElement } from "react"
 
 export const metadata = pageMetadata(
   "/roadmap",
-  "Roadmap — wearthat",
+  `Roadmap — ${siteName}`,
   "What you can wear today, and what we’re exploring next.",
 )
 
@@ -18,14 +18,11 @@ export default function Page(): ReactElement {
       <p>
         Pair tops and pants on the outfit racks. Filter by style, lock a piece
         you love, and remix the other half. Add a garment photo and save your
-        favorite pairings on this device.
+        favorite pairings to your account. Publish an outfit or a reusable Mood from My library.
       </p>
       <h2>Planned</h2>
       <p>
-        Garment extraction would let you start with a whole outfit photo and
-        pick out individual pieces. Fit Check would preview a pairing on your
-        own photo. Shareable Moods would let someone try your styling idea with
-        their wardrobe.
+        Fit Check would preview a pairing on your own photo.
       </p>
       <h2>Shape what comes next</h2>
       <p>

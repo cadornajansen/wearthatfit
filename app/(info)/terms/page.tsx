@@ -1,10 +1,10 @@
-import { pageMetadata } from "@/lib/site-metadata"
+import { pageMetadata, siteName } from "@/lib/site-metadata"
 import type { ReactElement } from "react"
 
 export const metadata = pageMetadata(
   "/terms",
-  "Terms of use — wearthat",
-  "These terms cover using wearthat and bringing your own photos into Studio.",
+  `Terms of use — ${siteName}`,
+  `These terms cover using ${siteName} and bringing your own photos into Studio.`,
 )
 
 export default function Page(): ReactElement {
@@ -15,7 +15,7 @@ export default function Page(): ReactElement {
         Last updated November 30, 2026
       </p>
       <p className="text-lg">
-        These terms cover using wearthat and bringing your own photos into
+        These terms cover using {siteName} and bringing your own photos into
         Studio.
       </p>
       <h2>Using Studio</h2>

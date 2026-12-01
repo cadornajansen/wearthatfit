@@ -19,7 +19,7 @@ export function StudioOutfitHeading({ fit }: { fit: Fit }): ReactElement {
   return (
     <h1
       aria-label={`Current outfit ${fit.top.name} + ${fit.pants.name}`}
-      className="col-span-2 row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)] items-center text-center text-[0.6875rem] leading-tight font-medium text-[#41443e] uppercase @min-[45rem]/wardrobe:col-span-1 @min-[45rem]/wardrobe:col-start-2 @min-[45rem]/wardrobe:row-start-1"
+      className="col-span-full row-start-6 mt-1.5 grid min-w-0 grid-cols-[minmax(0,1fr)] items-center text-center text-[0.6875rem] leading-tight font-medium text-[#41443e] uppercase sm:row-start-2 sm:mt-2 @min-[45rem]/wardrobe:col-span-1 @min-[45rem]/wardrobe:col-start-2 @min-[45rem]/wardrobe:row-start-1 @min-[45rem]/wardrobe:mt-0"
     >
       {[layers.previous, layers.current].map((pair) => {
         if (!pair) return null

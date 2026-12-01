@@ -1,9 +1,10 @@
 import type { Metadata } from "next"
+import { Analytics } from "@vercel/analytics/next"
+import { SpeedInsights } from "@vercel/speed-insights/next"
 import { Geist_Mono, Inter } from "next/font/google"
-import { siteOrigin } from "@/lib/site-metadata"
+import { siteName, siteOrigin } from "@/lib/site-metadata"
 
 import "./globals.css"
-import { ContestTraffic } from "@/components/contest-traffic"
 import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@/lib/utils";
 
@@ -11,8 +12,9 @@ const inter = Inter({subsets:['latin'],variable:'--font-sans'})
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin),
-  applicationName: "wearthat",
-  appleWebApp: { title: "wearthat", capable: true },
+  title: siteName,
+  applicationName: siteName,
+  appleWebApp: { title: siteName, capable: true },
   icons: {
     icon: [{ url: "/brand/icon.svg", sizes: "any", type: "image/svg+xml" }],
     apple: [120, 152, 167, 180].map((size) => ({
@@ -35,11 +37,15 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn("antialiased", fontMono.variable, "font-sans", inter.variable)}
+      className={cn(
+        "antialiased has-[[data-landing-page]]:[scrollbar-width:thin] has-[[data-landing-page]]:[scrollbar-color:rgb(49_51_50/50%)_transparent]",
+        fontMono.variable, "font-sans", inter.variable
+      )}
     >
       <body>
         <ThemeProvider>{children}</ThemeProvider>
-        <ContestTraffic />
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   )

@@ -2,6 +2,8 @@ export type Slot = "top" | "pants"
 export type Style = "All" | "Streetwear" | "Formal"
 
 export type Garment = {
+  favorite?: boolean
+  archived?: boolean
   id: string
   name: string
   slot: Slot
@@ -34,7 +36,7 @@ function formalPiece(id: string, name: string, slot: Slot): Garment {
   }
 }
 
-export const legacyWardrobe: Garment[] = [
+const sheetWardrobe: Garment[] = [
   sheetPiece("graphic-tee", "Graphic tee", "top", 0),
   sheetPiece("cobalt-long-sleeve", "Cobalt long sleeve", "top", 1),
   sheetPiece("knit-polo", "Knit polo", "top", 2),
@@ -67,12 +69,32 @@ const closetPieces = [
   ["side-stripe-pants", "Side-stripe track pants", "pants", "Streetwear"],
 ] as const
 
-export const studioWardrobe: Garment[] = closetPieces.map(
-  ([id, name, slot, style]) => ({
+export const legacyWardrobe: Garment[] = [
+  ...sheetWardrobe,
+  ...closetPieces.map(([id, name, slot, style]) => ({
     id,
     name,
     slot,
     style,
+    art: { kind: "image" as const, src: `/studio/closet/${id}.webp` },
+  })),
+]
+
+const starterPieces = [
+  ["grey-lined-hoodie", "Grey lined zip hoodie", "top"],
+  ["red-lined-hoodie", "Red lined zip hoodie", "top"],
+  ["olive-clasp-shirt", "Olive clasp shirt", "top"],
+  ["washed-panel-jeans", "Washed panel jeans", "pants"],
+  ["zip-pocket-cargos", "Black zip-pocket cargos", "pants"],
+  ["print-denim-shorts", "Stone printed denim shorts", "pants"],
+] as const
+
+export const studioWardrobe: Garment[] = starterPieces.map(
+  ([id, name, slot]) => ({
+    id,
+    name,
+    slot,
+    style: "Streetwear",
     art: { kind: "image", src: `/studio/closet/${id}.webp` },
   })
 )

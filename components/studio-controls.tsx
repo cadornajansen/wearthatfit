@@ -9,12 +9,14 @@ import {
 } from "lucide-react"
 import { useRef, useState, type ReactElement } from "react"
 
+import type { SavedOutfit } from "@/lib/backend/types"
 import type { Fit, Slot } from "@/lib/studio-wardrobe"
 import { GarmentArt } from "@/components/studio-rack"
 
 type ControlsProps = {
   fit: Fit
-  savedFits: Fit[]
+  isSaved: boolean
+  savedFits: SavedOutfit[]
   locks: Record<Slot, boolean>
   onLock: (slot: Slot) => void
   onDelete: (fit: Fit) => void
@@ -28,6 +30,7 @@ const darkFocus =
 
 export function StudioControls({
   fit,
+  isSaved: saved,
   savedFits,
   locks,
   onLock,
@@ -39,12 +42,9 @@ export function StudioControls({
   const [expanded, setExpanded] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
-  const saved = savedFits.some(
-    (pair) => pair.top.id === fit.top.id && pair.pants.id === fit.pants.id
-  )
 
   return (
-    <div className="relative h-14 min-h-0 lg:h-full">
+    <div className="relative col-start-1 row-start-2 h-14 min-h-0 lg:flex lg:h-auto lg:flex-col">
       <aside
         aria-labelledby="fit-controls-title"
         onKeyDown={(event) => {
@@ -152,7 +152,7 @@ export function StudioControls({
                       return (
                         <li
                           className="group/fit flex items-center rounded-lg focus-within:bg-white/7 hover:bg-white/7"
-                          key={`${pair.top.id}/${pair.pants.id}`}
+                          key={pair.id}
                         >
                           <button
                             type="button"
@@ -163,6 +163,12 @@ export function StudioControls({
                                 toggle.current.focus()
                               }
                             }}
+                            disabled={pair.top.archived || pair.pants.archived}
+                            title={
+                              pair.top.archived || pair.pants.archived
+                                ? "A piece in this outfit was removed from your rack"
+                                : pair.title
+                            }
                             aria-label={`Open fit: ${pair.top.name} and ${pair.pants.name}`}
                             aria-pressed={current}
                             className={`flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 text-left ${darkFocus}`}
@@ -176,7 +182,7 @@ export function StudioControls({
                             </span>
                             <span className="min-w-0 grow leading-snug">
                               <span className="block truncate text-xs font-medium">
-                                {pair.top.name}
+                                {pair.title}
                               </span>
                               <span className="block truncate text-[0.7rem] text-[#b4b5af]">
                                 {pair.pants.name}

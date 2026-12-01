@@ -1,6 +1,7 @@
 "use client"
 
 import { playStudioSound } from "@/lib/studio-sound"
+import Image from "next/image"
 import { Minimize, Shuffle } from "lucide-react"
 import {
   useCallback,
@@ -17,20 +18,14 @@ import { StudioRack } from "@/components/studio-rack"
 import { StudioStyleFilter } from "@/components/studio-style-filter"
 import { wrap, type RemixRoll } from "@/hooks/use-rack-scroll"
 import {
-  deleteFit,
-  readSavedFits,
-  studioWardrobe,
-  saveFit,
   type Fit,
   type Garment,
   type Slot,
   type Style,
 } from "@/lib/studio-wardrobe"
 
-const starterFit: Fit = {
-  top: studioWardrobe.find((piece) => piece.slot === "top")!,
-  pants: studioWardrobe.find((piece) => piece.slot === "pants")!,
-}
+import type { StudioData, SavedOutfit } from "@/lib/backend/types"
+import { message, studioAction } from "@/lib/studio-client"
 
 function rackFor(wardrobe: Garment[], slot: Slot, style: Style): Garment[] {
   return wardrobe.filter(
@@ -53,12 +48,14 @@ function nextRollStop(
 }
 
 export function StudioWorkspace({
+  data,
   onShowHeader,
 }: {
+  data: StudioData & { initialFit: Fit }
   onShowHeader?: () => void
 }): ReactElement {
   const [style, setStyle] = useState<Style>("All")
-  const [fit, setFit] = useState<Fit>(starterFit)
+  const [fit, setFit] = useState<Fit>(data.initialFit)
   const positions = useRef<Record<Slot, number>>({ top: 0, pants: 0 })
   const reportPosition = useCallback((slot: Slot, value: number): void => {
     positions.current[slot] = value
@@ -66,39 +63,18 @@ export function StudioWorkspace({
   const [roll, setRoll] = useState<RemixRoll | null>(null)
   const [locks, setLocks] = useState({ top: false, pants: false })
   const [addedItems, setAddedItems] = useState<Garment[]>([])
-  const [savedFits, setSavedFits] = useState<Fit[]>([])
+  const [savedFits, setSavedFits] = useState<SavedOutfit[]>(data.saved)
   const [storageError, setStorageError] = useState("")
   const [announcement, setAnnouncement] = useState("")
 
-  useEffect(() => {
-    function refresh(): void {
-      try {
-        setSavedFits(readSavedFits())
-        setStorageError("")
-      } catch {
-        setStorageError(
-          "Saved fits are unavailable in this browser. You can still use the racks."
-        )
-      }
-    }
-    refresh()
-    window.addEventListener("storage", refresh)
-    return () => window.removeEventListener("storage", refresh)
-  }, [])
-
-  // A saved photo becomes a rack item again when its fit is restored after reload.
-  const pieces = [
-    ...studioWardrobe,
-    ...savedFits.flatMap((pair) =>
-      [pair.top, pair.pants].filter((piece) => piece.art.kind === "photo")
-    ),
-    ...addedItems,
-    fit.top,
-    fit.pants,
-  ]
-  const wardrobe = Array.from(
-    new Map(pieces.map((piece) => [piece.id, piece])).values()
+  const [parent, setParent] = useState<string | null>(
+    data.reference?.id ?? null
   )
+  const wardrobe = [
+    ...new Map(
+      [...data.wardrobe, ...addedItems].map((g) => [g.id, g])
+    ).values(),
+  ]
   const tops = rackFor(wardrobe, "top", style)
   const pants = rackFor(wardrobe, "pants", style)
   const canRemix =
@@ -180,32 +156,41 @@ export function StudioWorkspace({
     selectPiece(piece)
   }
 
-  function save(): void {
+  async function save(): Promise<void> {
     try {
-      setSavedFits(saveFit(fit))
+      const { id } = await studioAction<{ id: string }>("save", {
+        top: fit.top.id,
+        pants: fit.pants.id,
+        parent,
+      })
+      setSavedFits((rows) => [
+        {
+          ...fit,
+          parent,
+          id,
+          title: fit.top.name + " + " + fit.pants.name,
+          favorite: false,
+        },
+        ...rows.filter((r) => r.id !== id),
+      ])
+      setAnnouncement("Fit saved to your wardrobe.")
+      setStorageError("")
       playStudioSound("save")
-      setStorageError("")
-      setAnnouncement("Fit saved on this device.")
-    } catch {
-      setStorageError(
-        "This browser couldn’t save the fit. Check that local storage is enabled and has space."
-      )
+    } catch (error) {
+      setStorageError(message(error))
     }
   }
-
-  function removeSavedFit(pair: Fit): void {
+  async function removeSavedFit(pair: Fit): Promise<void> {
     try {
-      setSavedFits(deleteFit(pair))
-      playStudioSound("remove")
+      const { id } = pair as SavedOutfit
+      await studioAction("remove", { outfit: id })
+      setSavedFits((rows) => rows.filter((r) => r.id !== id))
       setStorageError("")
-      setAnnouncement(
-        `Removed ${pair.top.name} and ${pair.pants.name} from saved fits.`
-      )
-    } catch {
-      setStorageError("Couldn�t delete this saved fit. Try again.")
+      playStudioSound("remove")
+    } catch (error) {
+      setStorageError(message(error))
     }
   }
-
   function restore(pair: Fit): void {
     playStudioSound("restore")
     setRoll(null)
@@ -214,15 +199,28 @@ export function StudioWorkspace({
       (pair.top.style !== style || pair.pants.style !== style)
     )
       setStyle("All")
+    setParent((pair as SavedOutfit).parent)
     setFit(pair)
     setAnnouncement(`Restored ${pair.top.name} and ${pair.pants.name}.`)
   }
 
+  const remixButton = (
+    <button
+      type="button"
+      onClick={remix}
+      disabled={!canRemix}
+      aria-describedby={canRemix ? undefined : "remix-hint"}
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#20211e] bg-[linear-gradient(120deg,#ffffff08,transparent_50%),linear-gradient(#41423f,#292a27_49%,#242522_51%,#191a18)] px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_#747570,inset_0_-1px_0_#121310,0_2px_3px_#0002] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#245be0] active:translate-y-px active:shadow-[inset_0_2px_4px_#0009] disabled:opacity-55 sm:px-5"
+    >
+      <Shuffle size={16} aria-hidden="true" /> Remix
+    </button>
+  )
+
   return (
     <div className="relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,19.5rem)] lg:grid-rows-[minmax(0,1fr)] lg:gap-7 xl:gap-9">
-      <div className="@container/wardrobe flex min-h-0 min-w-0 flex-col">
-        <div className="relative z-40 mb-2 grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-1.5 gap-y-2 @min-[45rem]/wardrobe:grid-cols-[1fr_minmax(0,1.25fr)_1fr] @min-[45rem]/wardrobe:gap-3">
-          <div className="flex items-center gap-1.5 max-[399px]:gap-1 sm:gap-2 max-[399px]:[&>button]:gap-1.5 max-[399px]:[&>button]:px-2">
+      <div className="@container/wardrobe col-start-1 row-start-1 min-h-0 min-w-0">
+        <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto_auto_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 @min-[45rem]/wardrobe:grid-cols-[1fr_minmax(0,1.25fr)_1fr] @min-[45rem]/wardrobe:gap-x-3">
+          <div className="relative z-40 col-start-1 row-start-1 flex items-center gap-1.5 max-[399px]:gap-1 sm:gap-2 max-[399px]:[&>button]:gap-1.5 max-[399px]:[&>button]:px-2">
             {onShowHeader && (
               <button
                 type="button"
@@ -235,60 +233,112 @@ export function StudioWorkspace({
                 <Minimize size={16} aria-hidden="true" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={remix}
-              disabled={!canRemix}
-              aria-describedby={canRemix ? undefined : "remix-hint"}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#20211e] bg-[linear-gradient(120deg,#ffffff08,transparent_50%),linear-gradient(#41423f,#292a27_49%,#242522_51%,#191a18)] px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_#747570,inset_0_-1px_0_#121310,0_2px_3px_#0002] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#245be0] active:translate-y-px active:shadow-[inset_0_2px_4px_#0009] disabled:opacity-55 sm:px-5"
+          </div>
+          <div className="relative z-40 col-start-2 row-start-1 justify-self-end @min-[45rem]/wardrobe:col-start-3">
+            <StudioStyleFilter
+              available={(["All", "Formal", "Streetwear"] as const).filter(
+                (value) =>
+                  rackFor(wardrobe, "top", value).length &&
+                  rackFor(wardrobe, "pants", value).length
+              )}
+              style={style}
+              onChange={selectStyle}
+            />
+          </div>
+          {data.reference && parent === data.reference.id && (
+            <aside className="col-span-full row-start-3 mt-2 flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm">
+              <Image
+                unoptimized
+                width={48}
+                height={48}
+                alt="Original outfit"
+                src={"/api/media/" + data.reference.thumbnail_id}
+              />
+              <div>
+                <a className="underline" href={"/p/" + parent}>
+                  {data.reference.published_snapshot.title}
+                </a>{" "}
+                by @{data.reference.profiles.handle}
+                <p>
+                  {[
+                    data.reference.published_snapshot.palette,
+                    data.reference.published_snapshot.silhouette,
+                    data.reference.published_snapshot.stylingNotes,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+            </aside>
+          )}
+          {!canRemix && (
+            <p
+              id="remix-hint"
+              className="col-span-full row-start-4 mt-2 text-sm text-[#5c6059]"
             >
-              <Shuffle size={16} aria-hidden="true" /> Remix
-            </button>
-            <StudioAddItem onAdd={addItem} />
+              Unlock a piece in Settings to remix this fit.
+            </p>
+          )}
+          <div className="[container-type:size] relative isolate col-span-full row-start-5 mt-2 grid min-h-0 grid-rows-[minmax(0,42fr)_minmax(0,58fr)] self-stretch overflow-x-clip overflow-y-visible after:pointer-events-none after:absolute after:inset-0 after:z-30 after:bg-[linear-gradient(to_right,#f6f6f4,transparent_19%,transparent_81%,#f6f6f4)]">
+            <StudioRack
+              slot="top"
+              garments={tops}
+              selected={fit.top}
+              reportPosition={reportPosition}
+              roll={roll}
+              locked={locks.top}
+              onSelect={selectPiece}
+            />
+            <StudioRack
+              slot="pants"
+              garments={pants}
+              selected={fit.pants}
+              reportPosition={reportPosition}
+              roll={roll}
+              locked={locks.pants}
+              onSelect={selectPiece}
+            />
           </div>
           <StudioOutfitHeading fit={fit} />
-          <div className="col-start-2 row-start-1 justify-self-end @min-[45rem]/wardrobe:col-start-3">
-            <StudioStyleFilter style={style} onChange={selectStyle} />
-          </div>
-        </div>
-        {!canRemix && (
-          <p id="remix-hint" className="mb-3 text-sm text-[#5c6059]">
-            Unlock a piece in Settings to remix this fit.
-          </p>
-        )}
-        <div className="[container-type:size] relative isolate grid min-h-0 flex-1 grid-rows-[minmax(0,42fr)_minmax(0,58fr)] overflow-x-clip overflow-y-visible after:pointer-events-none after:absolute after:inset-0 after:z-30 after:bg-[linear-gradient(to_right,#f6f6f4,transparent_19%,transparent_81%,#f6f6f4)]">
-          <StudioRack
-            slot="top"
-            garments={tops}
-            selected={fit.top}
-            reportPosition={reportPosition}
-            roll={roll}
-            locked={locks.top}
-            onSelect={selectPiece}
-          />
-          <StudioRack
-            slot="pants"
-            garments={pants}
-            selected={fit.pants}
-            reportPosition={reportPosition}
-            roll={roll}
-            locked={locks.pants}
-            onSelect={selectPiece}
-          />
         </div>
       </div>
-      <StudioControls
-        fit={fit}
-        savedFits={savedFits}
-        locks={locks}
-        onLock={(slot) =>
-          setLocks((current) => ({ ...current, [slot]: !current[slot] }))
-        }
-        onDelete={removeSavedFit}
-        onSave={save}
-        onRestore={restore}
-        storageError={storageError}
-      />
+      <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-h-0 lg:flex-col lg:gap-3">
+        <div
+          className={`relative z-40 col-start-1 row-start-1 flex w-fit items-center gap-1.5 self-start max-[399px]:gap-1 sm:gap-2 lg:order-last lg:grid lg:w-full lg:shrink-0 lg:grid-cols-2 max-[399px]:[&_button[aria-haspopup=dialog]]:px-2 ${onShowHeader ? "max-lg:ml-10" : ""}`}
+        >
+          <span className="contents lg:hidden max-[399px]:[&>button]:gap-1.5 max-[399px]:[&>button]:px-2">
+            {remixButton}
+          </span>
+          <StudioAddItem
+            userId={data.userId}
+            uploadTermsAccepted={data.uploadTermsAccepted}
+            resumeJob={data.jobs.find(
+              (j) =>
+                j.kind === "extract" && !j.reviewed_at && j.status !== "failed"
+            )}
+            onAdd={addItem}
+          />
+          <span className="hidden lg:contents">{remixButton}</span>
+        </div>
+        <StudioControls
+          fit={fit}
+          savedFits={savedFits}
+          isSaved={savedFits.some(
+            (f) =>
+              f.top.id === fit.top.id &&
+              f.pants.id === fit.pants.id &&
+              f.parent === parent
+          )}
+          locks={locks}
+          onLock={(slot) =>
+            setLocks((current) => ({ ...current, [slot]: !current[slot] }))
+          }
+          onDelete={removeSavedFit}
+          onSave={save}
+          onRestore={restore}
+          storageError={storageError}
+        />
+      </div>
       <p role="status" className="sr-only">
         {announcement}
       </p>
