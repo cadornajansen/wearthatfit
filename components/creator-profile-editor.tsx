@@ -1,7 +1,8 @@
 "use client"
+import { useStudioServices } from "@/components/studio-services"
 import { useState, type FormEvent, type ReactElement } from "react"
 import { useRouter } from "next/navigation"
-import { message, studioAction, uploadImage } from "@/lib/studio-client"
+import { message } from "@/lib/studio-client"
 import type { ProfileFields } from "@/lib/backend/types"
 export function CreatorProfileEditor({
   profile,
@@ -49,6 +50,7 @@ export function ProfileForm({
   onCancel: () => void
   cancelLabel?: string
 }): ReactElement {
+  const { studioAction, uploadImage } = useStudioServices()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState("")
   async function update(e: FormEvent<HTMLFormElement>): Promise<void> {

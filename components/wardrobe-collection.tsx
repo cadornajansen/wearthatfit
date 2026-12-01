@@ -1,8 +1,16 @@
 "use client"
+import { useStudioServices } from "@/components/studio-services"
+import { DialogSurface } from "@/components/ui/dialog"
 import { Dialog } from "@base-ui/react/dialog"
 import { Heart, Pencil, X, Trash2 } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useRef, useState, useTransition, type ReactElement } from "react"
+import {
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type ReactElement,
+} from "react"
 import { GarmentArt } from "@/components/studio-rack"
 import { OutfitTools } from "@/components/outfit-tools"
 import { WardrobeIcon, type WardrobeIconName } from "@/components/wardrobe-icon"
@@ -112,18 +120,22 @@ function WardrobeCard({
   )
 }
 
-function ItemEditor({
+export function ItemEditor({
   item,
   jobs,
+  initialView,
   onSaved,
 }: {
   item: Item
   jobs: StudioJob[]
+  initialView?: "share" | "delete"
   onSaved: (removed: boolean) => void
 }): ReactElement {
+  const { studioAction } = useStudioServices()
   const [name, setName] = useState(itemName(item))
-  const [confirm, setConfirm] = useState(false)
-  const [sharing, setSharing] = useState(false)
+  const shareId = useId()
+  const [confirm, setConfirm] = useState(initialView === "delete")
+  const [sharing, setSharing] = useState(initialView === "share")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   async function submit(remove: boolean): Promise<void> {
@@ -153,7 +165,7 @@ function ItemEditor({
           <section
             hidden={!sharing}
             aria-label="Share outfit"
-            id="wardrobe-share"
+            id={shareId}
             className="h-full overflow-y-auto px-5 pt-5 pb-4"
           >
             <h3 className="mb-4 pr-10 text-sm font-semibold">Share outfit</h3>
@@ -223,7 +235,7 @@ function ItemEditor({
               {"top" in item && (
                 <button
                   type="button"
-                  aria-controls="wardrobe-share"
+                  aria-controls={shareId}
                   aria-expanded={sharing}
                   disabled={busy}
                   className={
@@ -363,23 +375,35 @@ export function WardrobeCollection({
           if (!isOpen) setSelected(null)
         }}
       >
-        <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:transition-opacity motion-safe:duration-200" />
-          <Dialog.Popup
-            finalFocus={() => returnTo.current}
-            className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(25rem,92vw)] -translate-1/2 overflow-y-auto rounded-3xl bg-[#fafaf8] text-neutral-900 shadow-2xl outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-safe:transition-[scale,opacity] motion-safe:duration-200"
-          >
-            {selected && (
-              <ItemEditor
-                key={selected.id}
-                item={selected}
-                jobs={data.jobs}
-                onSaved={saved}
-              />
-            )}
-          </Dialog.Popup>
-        </Dialog.Portal>
+        <WardrobeEditorSurface finalFocus={() => returnTo.current}>
+          {selected && (
+            <ItemEditor
+              key={selected.id}
+              item={selected}
+              jobs={data.jobs}
+              onSaved={saved}
+            />
+          )}
+        </WardrobeEditorSurface>
       </Dialog.Root>
     </div>
+  )
+}
+
+export function WardrobeEditorSurface({
+  children,
+  finalFocus,
+}: {
+  children: React.ReactNode
+  finalFocus?: Dialog.Popup.Props["finalFocus"]
+}): ReactElement {
+  return (
+    <DialogSurface
+      backdrop="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:transition-opacity motion-safe:duration-200"
+      finalFocus={finalFocus}
+      className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(25rem,92vw)] -translate-1/2 overflow-y-auto rounded-3xl bg-[#fafaf8] text-neutral-900 shadow-2xl outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-safe:transition-[scale,opacity] motion-safe:duration-200"
+    >
+      {children}
+    </DialogSurface>
   )
 }

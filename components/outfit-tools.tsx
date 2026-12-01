@@ -1,9 +1,10 @@
 "use client"
+import { useStudioServices } from "@/components/studio-services"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState, useRef, type FormEvent } from "react"
-import { studioAction, message, readResponse } from "@/lib/studio-client"
+import { message, readResponse } from "@/lib/studio-client"
 import type { SavedOutfit, StudioJob } from "@/lib/backend/types"
 const panel =
   "grid min-w-0 gap-2.5 text-xs [&_label]:grid [&_label]:gap-1.5 [&_input]:rounded-lg [&_input]:border [&_input]:p-2 [&_select]:max-w-full [&_select]:rounded-lg [&_select]:border [&_select]:p-2 [&_button]:w-fit [&_button]:rounded-full [&_button]:bg-neutral-100 [&_button]:px-3 [&_button]:py-2"
@@ -15,6 +16,7 @@ export function OutfitTools({
   fit: SavedOutfit
   jobs: StudioJob[]
 }) {
+  const { studioAction, request, mediaUrl } = useStudioServices()
   const router = useRouter(),
     [preview, setPreview] = useState<Preview | null>(null),
     [generated, setGenerated] = useState(""),
@@ -44,7 +46,7 @@ export function OutfitTools({
     try {
       generationKey.current ||= crypto.randomUUID()
       await readResponse(
-        await fetch("/api/jobs", {
+        await request("/api/jobs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -146,7 +148,7 @@ export function OutfitTools({
             unoptimized
             width={512}
             height={360}
-            src={"/api/media/" + preview.cover}
+            src={mediaUrl(preview.cover)}
             alt="Cover for this post"
             className="rounded-lg object-contain"
           />

@@ -8,6 +8,25 @@ import type { StudioJob } from "@/lib/backend/types"
 
 export function WardrobeQueue({ jobs }: { jobs: StudioJob[] }): ReactElement {
   const router = useRouter()
+  const processing = jobs.some(
+    (job) => job.status === "queued" || job.status === "running"
+  )
+  useEffect(() => {
+    if (!processing) return
+    const timer = window.setInterval(() => router.refresh(), 4000)
+    return () => window.clearInterval(timer)
+  }, [processing, router])
+
+  return <QueueContents jobs={jobs} onFinish={() => router.refresh()} />
+}
+
+export function QueueContents({
+  jobs,
+  onFinish,
+}: {
+  jobs: StudioJob[]
+  onFinish: () => void
+}): ReactElement {
   const pending = jobs.filter(
     (job) => job.status === "queued" || job.status === "running"
   )
@@ -19,12 +38,6 @@ export function WardrobeQueue({ jobs }: { jobs: StudioJob[] }): ReactElement {
     (job) => job.status === "failed" && !job.reviewed_at
   )
   const processing = pending.length > 0
-  useEffect(() => {
-    if (!processing) return
-    const timer = window.setInterval(() => router.refresh(), 4000)
-    return () => window.clearInterval(timer)
-  }, [processing, router])
-
   if (!ready.length && !processing && !failed.length)
     return (
       <section className="grid max-w-xl justify-items-center gap-2 rounded-2xl border border-black/8 bg-white px-5 py-12 text-center">
@@ -49,7 +62,7 @@ export function WardrobeQueue({ jobs }: { jobs: StudioJob[] }): ReactElement {
                 key={job.id}
                 className="rounded-2xl border border-black/8 bg-white p-4 sm:p-5"
               >
-                <GarmentReview job={job} onFinish={() => router.refresh()} />
+                <GarmentReview job={job} onFinish={onFinish} />
               </div>
             ))}
           </div>

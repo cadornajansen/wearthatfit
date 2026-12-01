@@ -1,4 +1,5 @@
 "use client"
+import { useStudioServices } from "@/components/studio-services"
 
 import { useRef, useState, type ReactElement, type ReactNode } from "react"
 import type { Currency, PaidTier, PlanTier } from "@/lib/pricing"
@@ -24,6 +25,7 @@ export function PaidPlanButton({
   className?: string
   onBusyChange?: (busy: boolean) => void
 }): ReactElement {
+  const { request } = useStudioServices()
   const locked = useRef(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
@@ -37,7 +39,7 @@ export function PaidPlanButton({
     onBusyChange?.(true)
     setMessage("")
     try {
-      const response = await fetch("/checkout", {
+      const response = await request("/checkout", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

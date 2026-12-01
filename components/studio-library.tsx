@@ -1,4 +1,5 @@
 "use client"
+import { WardrobeStartPanel } from "@/components/studio-empty-states"
 import { WardrobeCollection } from "@/components/wardrobe-collection"
 import {
   useWardrobeStart,
@@ -88,12 +89,7 @@ export function StudioLibrary({
   return (
     <div className="grid gap-8">
       {!favoritesOnly && (
-        <div className={empty ? "grid max-w-sm gap-3" : "w-fit"}>
-          {empty && (
-            <h2 className="text-xl font-semibold tracking-tight">
-              Your wardrobe is empty
-            </h2>
-          )}
+        <WardrobeStartPanel empty={empty}>
           <WardrobeStartChoices
             starter={starter}
             showSamples={empty && data.canImportStarterSamples}
@@ -115,7 +111,7 @@ export function StudioLibrary({
               ) : undefined
             }
           />
-        </div>
+        </WardrobeStartPanel>
       )}
       {(favoritesOnly || !empty || data.saved.length > 0) && (
         <WardrobeCollection data={data} favoritesOnly={favoritesOnly} />

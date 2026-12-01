@@ -1,4 +1,5 @@
 "use client"
+import { useStudioServices } from "@/components/studio-services"
 import Image from "next/image"
 import { GarmentImage } from "@/components/garment-image"
 import { Pencil } from "lucide-react"
@@ -10,7 +11,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select"
-import { message, studioAction } from "@/lib/studio-client"
+import { message } from "@/lib/studio-client"
 import type { Candidate, StudioJob } from "@/lib/backend/types"
 import type { Garment } from "@/lib/studio-wardrobe"
 
@@ -24,6 +25,7 @@ export function GarmentReview({
   job: StudioJob
   onFinish: (pieces: Garment[]) => void
 }): ReactElement {
+  const { studioAction, mediaUrl } = useStudioServices()
   const [pieces, setPieces] = useState(() =>
     job.results.flatMap((r) =>
       r.scanVersion === 1 && r.name && r.slot && r.style
@@ -80,14 +82,14 @@ export function GarmentReview({
     >
       {job.source_id && (
         <a
-          href={"/api/media/" + job.source_id}
+          href={mediaUrl(job.source_id)}
           target="_blank"
           rel="noopener noreferrer"
           className="flex w-fit items-center gap-2 rounded-md text-xs text-neutral-600 underline-offset-4 hover:underline focus-visible:outline-2"
         >
           <Image
             alt=""
-            src={"/api/media/" + job.source_id}
+            src={mediaUrl(job.source_id)}
             width={24}
             height={24}
             unoptimized
@@ -121,7 +123,7 @@ export function GarmentReview({
                   />
                 </span>
                 <GarmentImage
-                  src={"/api/media/" + piece.assetId}
+                  src={mediaUrl(piece.assetId)}
                   slot={piece.slot}
                   className={`h-[clamp(4rem,18dvh,9.5rem)] w-full transition-[opacity,scale] duration-200 motion-reduce:transition-none [@media(max-height:450px)]:h-12 ${piece.keep ? "opacity-100 motion-safe:group-hover:scale-[1.025]" : "scale-95 opacity-40"}`}
                 />
