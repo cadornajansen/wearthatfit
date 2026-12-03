@@ -14,7 +14,28 @@ import {
 import type { MemberCardIdentity } from "@/lib/member-card"
 import type { PaidTier } from "@/lib/pricing"
 
-const confirmationDelays = [1000, 2000, 4000, 8000, 12000]
+const confirmationDelays = [1000, 2000, 4000, 8000, 16000, 30000]
+const welcomeEndpoint = "/api/plan/member-welcome"
+
+async function acknowledgeWelcome(
+  visit: string,
+  tier: PaidTier
+): Promise<void> {
+  for (const delay of [0, ...confirmationDelays]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+    try {
+      const response = await fetch(welcomeEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "presented", visit, tier }),
+        keepalive: true,
+      })
+      if (response.status < 500 && response.status !== 429) return
+    } catch {
+      // A dropped acknowledgement can safely be sent again for this visit.
+    }
+  }
+}
 
 function clearCheckoutHint(): void {
   const url = new URL(window.location.href)
@@ -45,12 +66,13 @@ export function MemberWelcome({
   expectedTier?: PaidTier
 }): ReactElement {
   const visit = useRef("")
+  const presented = useRef(false)
   const [tier, setTier] = useState<PaidTier | null>(null)
   const [dismissed, setDismissed] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     let fetching = false
-    let receipt: PaidTier | null = null
+    let reserved = false
     let retry = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const observer = new MutationObserver(() => void check())
@@ -59,54 +81,80 @@ export function MemberWelcome({
       controller.abort()
       clearTimeout(timer)
       observer.disconnect()
-      document.removeEventListener("visibilitychange", check)
+      document.removeEventListener("visibilitychange", visibilityChanged)
+    }
+
+    function visibilityChanged(): void {
+      if (reserved && document.hidden && !presented.current) {
+        // If the tab hid before the opening animation finished, reacquire its lease on return.
+        reserved = false
+        setTier(null)
+        observer.observe(document.body, { childList: true, subtree: true })
+      }
+      if (!document.hidden) void check()
+    }
+
+    function canOpen(): boolean {
+      return (
+        !document.hidden &&
+        !document.querySelector('[role="dialog"], dialog[open]')
+      )
     }
 
     async function check(): Promise<void> {
-      if (controller.signal.aborted || fetching || timer !== undefined) return
       if (
-        document.hidden ||
-        document.querySelector('[role="dialog"], dialog[open]')
+        controller.signal.aborted ||
+        fetching ||
+        reserved ||
+        presented.current ||
+        timer !== undefined ||
+        !canOpen()
       )
         return
-      if (receipt) {
-        stop()
-        setTier(receipt)
-        window.dispatchEvent(new Event("wearthatfit:membership-confirmed"))
-        if (checkoutReturn) clearCheckoutHint()
-        return
-      }
-
       fetching = true
+      let retryDelay: number | undefined
       try {
         visit.current ||= crypto.randomUUID()
-        const response = await fetch("/api/plan/member-welcome", {
+        const response = await fetch(welcomeEndpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            action: "reserve",
             visit: visit.current,
             expectedTier: checkoutReturn ? expectedTier : undefined,
           }),
           signal: controller.signal,
         })
-        if (response.ok) {
-          const claim = await response.json()
-          if (claim?.tier === "pro" || claim?.tier === "influencer")
-            receipt = claim.tier
+        if (response.status >= 500 || response.status === 429)
+          throw new Error("Retry reservation")
+        if (!response.ok) return stop()
+        const claim = await response.json()
+        if (controller.signal.aborted) return
+        if (claim?.tier === "pro" || claim?.tier === "influencer") {
+          // Another Studio dialog (or a hidden tab) may have interrupted this request.
+          if (!canOpen()) return
+          reserved = true
+          observer.disconnect()
+          setTier(claim.tier)
+          return
         }
+        if (
+          typeof claim?.retryAfterMs === "number" &&
+          Number.isFinite(claim.retryAfterMs)
+        )
+          retryDelay = Math.max(250, claim.retryAfterMs)
+        else if (checkoutReturn) retryDelay = confirmationDelays[retry++]
       } catch {
-        // Studio stays usable while a delayed confirmation is retried.
+        retryDelay = confirmationDelays[retry++]
+      } finally {
+        fetching = false
       }
-      fetching = false
       if (controller.signal.aborted) return
-      if (receipt) {
-        // The profile setup or another Studio dialog may have opened during the request.
-        void check()
-      } else if (checkoutReturn && retry < confirmationDelays.length) {
+      if (retryDelay !== undefined) {
         timer = setTimeout(() => {
           timer = undefined
           void check()
-        }, confirmationDelays[retry++])
+        }, retryDelay)
       } else {
         stop()
         if (checkoutReturn) clearCheckoutHint()
@@ -114,20 +162,37 @@ export function MemberWelcome({
     }
 
     observer.observe(document.body, { childList: true, subtree: true })
-    document.addEventListener("visibilitychange", check)
+    document.addEventListener("visibilitychange", visibilityChanged)
     void check()
     return stop
   }, [checkoutReturn, expectedTier])
+
+  function markPresented(): void {
+    if (!tier || document.hidden || presented.current) return
+    presented.current = true
+    void acknowledgeWelcome(visit.current, tier)
+    window.dispatchEvent(new Event("wearthatfit:membership-confirmed"))
+    if (checkoutReturn) clearCheckoutHint()
+  }
 
   return (
     <Dialog
       open={tier !== null && !dismissed}
       onOpenChange={(open) => {
-        if (!open) setDismissed(true)
+        if (!open) {
+          markPresented()
+          setDismissed(true)
+        }
+      }}
+      onOpenChangeComplete={(open) => {
+        if (open) markPresented()
       }}
     >
       {tier && (
-        <MemberWelcomeContent member={{ displayName, handle, level: tier }} />
+        <MemberWelcomeContent
+          member={{ displayName, handle, level: tier }}
+          onPresented={markPresented}
+        />
       )}
     </Dialog>
   )
@@ -135,8 +200,10 @@ export function MemberWelcome({
 
 export function MemberWelcomeContent({
   member,
+  onPresented,
 }: {
   member: MemberCardIdentity
+  onPresented?: () => void
 }): ReactElement {
   const [sharing, setSharing] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
@@ -210,6 +277,7 @@ export function MemberWelcomeContent({
           <div className="mt-5 grid gap-1.5">
             <Link
               href={influencer ? "/creator" : "/planner"}
+              onClick={onPresented}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#244fc6] px-4 text-sm font-semibold text-white hover:bg-[#1b3da1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 motion-safe:transition-colors"
             >
               {influencer ? "Create a lookbook" : "Open my planner"}{" "}
@@ -218,7 +286,10 @@ export function MemberWelcomeContent({
             <button
               ref={shareButton}
               type="button"
-              onClick={() => switchView(true)}
+              onClick={() => {
+                onPresented?.()
+                switchView(true)
+              }}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-blue-700 motion-safe:transition-colors"
             >
               <Share2 size={15} aria-hidden /> Share my card
