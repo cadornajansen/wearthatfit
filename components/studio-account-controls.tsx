@@ -9,7 +9,7 @@ import { WardrobeIcon } from "@/components/wardrobe-icon"
 import { FounderWelcome } from "@/components/founder-welcome"
 import { Dialog } from "@base-ui/react/dialog"
 import { Popover } from "@base-ui/react/popover"
-import { ChevronDown, LogOut, Settings, X } from "lucide-react"
+import { ArrowLeft, ChevronDown, LogOut, Settings, Share2, X } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { useEffect, useRef, useState, type ReactElement } from "react"
@@ -18,6 +18,8 @@ import type { StudioPlan } from "@/lib/backend/plans"
 import { manilaDeadline, type RegionalPricing } from "@/lib/pricing"
 import { readResponse } from "@/lib/studio-client"
 import { playStudioSound } from "@/lib/studio-sound"
+import { memberLevel } from "@/lib/member-card"
+import { MemberCardShare } from "@/components/member-card"
 
 type Profile = Pick<StudioData, "handle" | "displayName" | "avatarId">
 
@@ -38,6 +40,7 @@ export function StudioAccountControls({
   useEffect(() => {
     const controller = new AbortController()
     let loading = false
+    let refreshAfterRead = false
     let lastSuccessfulRead = 0
 
     async function refresh(): Promise<void> {
@@ -67,14 +70,25 @@ export function StudioAccountControls({
         if (!controller.signal.aborted) setFailed(true)
       } finally {
         loading = false
+        if (refreshAfterRead && !controller.signal.aborted) {
+          refreshAfterRead = false
+          onConfirmed()
+        }
       }
+    }
+    function onConfirmed(): void {
+      lastSuccessfulRead = 0
+      if (loading) refreshAfterRead = true
+      else void refresh()
     }
     refreshPlan.current = refresh
     void refresh()
     window.addEventListener("focus", refresh)
+    window.addEventListener("wearthatfit:membership-confirmed", onConfirmed)
     return () => {
       controller.abort()
       window.removeEventListener("focus", refresh)
+      window.removeEventListener("wearthatfit:membership-confirmed", onConfirmed)
     }
   }, [handle])
 
@@ -192,43 +206,120 @@ export function StudioAccountControls({
           className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#7ca0ff] bg-[linear-gradient(118deg,transparent_22%,#ffffff50_32%,#ffffff18_33%,transparent_45%),linear-gradient(165deg,#aac2ff,#7ca0ff_54%,#688df0)] bg-size-[150%_100%,100%_100%] bg-position-[right_center,center] px-4 text-xs font-bold text-[#101b38] shadow-[inset_0_1px_0_#e1eaff,inset_0_-1px_0_#4c70c8,0_2px_4px_#0005] hover:bg-position-[left_center,center] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c6d7ff] active:translate-y-px motion-safe:transition-[background-position] motion-safe:duration-300"
         >
           <WardrobeIcon name="upgrade" size={15} />
-          {membership ? (isFree ? "Upgrade" : "My plan") : "Plans"}
+          {!membership
+            ? "Plans"
+            : membership.plan.founderPassExpiresAt
+              ? "Founder Pass"
+              : isFree
+                ? "Upgrade"
+                : "My plan"}
         </Dialog.Trigger>
-        <PlanSurface membership={membership} failed={failed} />
+        <PlanSurface
+          membership={membership}
+          failed={failed}
+          profile={{ handle, displayName }}
+        />
       </Dialog.Root>
     </>
   )
 }
 
-export function PlanSurface({
-  membership,
-  failed,
-}: {
+type PlanSurfaceProps = {
   membership: Membership | null
   failed: boolean
-}): ReactElement {
+  profile?: Pick<Profile, "handle" | "displayName">
+}
+
+export function PlanSurface(props: PlanSurfaceProps): ReactElement {
   return (
     <DialogSurface
       backdrop="fixed inset-0 z-50 bg-black/45 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:transition-opacity motion-safe:duration-200"
       className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1.5rem)] w-max max-w-[calc(100vw-1.5rem)] -translate-1/2 overflow-auto rounded-3xl bg-[#fafaf8] text-[#242522] shadow-2xl outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-safe:transition-[opacity,scale] motion-safe:duration-200"
     >
+      <PlanDetails {...props} />
+    </DialogSurface>
+  )
+}
+
+function PlanDetails({
+  membership,
+  failed,
+  profile,
+}: PlanSurfaceProps): ReactElement {
+  const [sharing, setSharing] = useState(false)
+  const shareButton = useRef<HTMLButtonElement>(null)
+  const backButton = useRef<HTMLButtonElement>(null)
+  const wasSharing = useRef(false)
+  const level = membership && memberLevel(membership.plan)
+  const member = level && profile ? { ...profile, level } : null
+  const showCard = sharing && member !== null
+
+  useEffect(() => {
+    if (showCard) backButton.current?.focus()
+    else if (wasSharing.current) shareButton.current?.focus()
+    wasSharing.current = showCard
+  }, [showCard])
+
+  return (
+    <>
       <Dialog.Close
         aria-label="Close plan details"
         className="absolute top-2 right-2 z-10 grid size-10 place-items-center rounded-full bg-white/90 text-neutral-800 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-700"
       >
         <X size={18} />
       </Dialog.Close>
-      <Dialog.Title className="sr-only">
-        {membership?.plan.tier === "free"
-          ? "Upgrade your Studio plan"
-          : "Your Studio plan"}
-      </Dialog.Title>
-      <Dialog.Description className="sr-only">
-        {membership?.plan.tier === "free"
-          ? "Compare Pro and Influencer upgrades"
-          : "Your membership and billing options"}
-      </Dialog.Description>
-      <StudioPlanSummary membership={membership} failed={failed} />
-    </DialogSurface>
+      {showCard ? (
+        <div className="w-[min(26rem,calc(100vw-1.5rem))] p-4 sm:p-5">
+          <button
+            ref={backButton}
+            type="button"
+            onClick={() => setSharing(false)}
+            className="mb-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-1 text-sm font-medium text-neutral-600 hover:text-black focus-visible:outline-2 focus-visible:outline-blue-700"
+          >
+            <ArrowLeft size={15} aria-hidden /> My plan
+          </button>
+          <Dialog.Title className="mb-3 text-2xl font-semibold tracking-tight">
+            Share your card
+          </Dialog.Title>
+          <Dialog.Description className="sr-only">
+            Choose a format and save or share your image.
+          </Dialog.Description>
+          <MemberCardShare member={member} />
+        </div>
+      ) : (
+        <>
+          <Dialog.Title className="sr-only">
+            {membership?.plan.founderPassExpiresAt
+              ? "Founder Pass details"
+              : membership?.plan.tier === "free"
+                ? "Upgrade your Studio plan"
+                : "Your Studio plan"}
+          </Dialog.Title>
+          <Dialog.Description className="sr-only">
+            {membership?.plan.founderPassExpiresAt
+              ? "Your Pro access, scan balance and pass expiry"
+              : membership?.plan.tier === "free"
+                ? "Compare Pro and Influencer upgrades"
+                : "Your membership and billing options"}
+          </Dialog.Description>
+          <StudioPlanSummary
+            membership={membership}
+            failed={failed}
+            cardAction={
+              member && (
+                <button
+                  ref={shareButton}
+                  type="button"
+                  onClick={() => setSharing(true)}
+                  className="mt-1 inline-flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-semibold text-[#254daa] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-blue-700"
+                >
+                  <Share2 size={14} aria-hidden /> Share my card
+                </button>
+              )
+            }
+          />
+        </>
+      )}
+    </>
   )
 }

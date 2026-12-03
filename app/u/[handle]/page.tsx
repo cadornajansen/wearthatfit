@@ -1,4 +1,6 @@
 import { CreatorProfileEditor } from "@/components/creator-profile-editor"
+import { MemberBadge } from "@/components/member-badge"
+import { memberLevel } from "@/lib/member-card"
 import { viewer } from "@/lib/backend/auth"
 import { studioPlan } from "@/lib/backend/plans"
 import { WorkspaceHeader } from "@/components/workspace-header"
@@ -26,7 +28,7 @@ export default async function Profile({
   if (user.error) throw user.error
   if (!user.data) notFound()
   const profile = user.data
-  const { tier } = await studioPlan(profile.id)
+  const level = memberLevel(await studioPlan(profile.id))
   const books = checked(
     await db
       .from("lookbooks")
@@ -76,16 +78,14 @@ export default async function Profile({
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="text-3xl font-semibold tracking-[-0.055em] break-words sm:text-5xl">
-                {profile.display_name}
+              <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-[-0.055em] sm:gap-3 sm:text-5xl">
+                <span className="min-w-0 break-words">
+                  {profile.display_name || handle}
+                </span>
+                {level && <MemberBadge level={level} className="size-6 sm:size-8" />}
               </h1>
               <p className="mt-1 text-sm break-all text-neutral-600">
-                @{handle}{" "}
-                {tier !== "free" && (
-                  <span className="ml-1 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">
-                    {tier === "influencer" ? "Influencer" : "Pro"}
-                  </span>
-                )}
+                @{handle}
               </p>
             </div>
           </div>

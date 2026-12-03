@@ -29,6 +29,11 @@ export function FounderWelcome({
   const visit = useRef("")
   useEffect(() => {
     if (!pending) return
+    // A paid checkout can return before its webhook updates the current pass.
+    if (
+      window.location.pathname === "/studio" &&
+      new URLSearchParams(window.location.search).get("checkout") === "returned"
+    ) return
     let active = true
     let requested = false
     let claimedExpiry: string | null = null

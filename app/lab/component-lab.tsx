@@ -15,6 +15,7 @@ import {
   InlineDialogContext,
 } from "@/components/ui/dialog"
 import { FounderInvitation } from "@/components/founder-welcome"
+import { MemberWelcomeContent } from "@/components/member-welcome"
 import { SignInSurface } from "@/components/studio-entry-link"
 import { PlanSurface } from "@/components/studio-account-controls"
 import { ProfileSetupSurface } from "@/components/profile-setup-dialog"
@@ -69,6 +70,7 @@ const stages: [ScanExample, string][] = [
   ["preparing", "Preparing cutouts"],
 ]
 const sectionIds = ["Loading", "Feedback", "Dialogs"] as const
+const memberProfile = { handle: profile.handle, displayName: profile.display_name }
 
 function Section({
   name,
@@ -541,6 +543,23 @@ export function ComponentLab(): ReactElement {
                   />
                 )}
               />
+              <DialogExample
+                label="Founder Pass membership"
+                render={() => (
+                  <PlanSurface
+                    membership={membership("pro", true)}
+                    failed={false}
+                    profile={memberProfile}
+                  />
+                )}
+              />
+              {(["pro", "influencer"] as const).map((level) => (
+                <DialogExample
+                  key={level}
+                  label={level === "pro" ? "Pro purchase welcome" : "Influencer purchase welcome"}
+                  render={() => <MemberWelcomeContent member={{ ...memberProfile, level }} />}
+                />
+              ))}
               {(["free", "pro", "influencer"] as const).map((tier) => (
                 <DialogExample
                   key={tier}
@@ -553,7 +572,11 @@ export function ComponentLab(): ReactElement {
                         : "Influencer membership"
                   }
                   render={() => (
-                    <PlanSurface membership={membership(tier)} failed={false} />
+                    <PlanSurface
+                      membership={membership(tier)}
+                      failed={false}
+                      profile={memberProfile}
+                    />
                   )}
                 />
               ))}

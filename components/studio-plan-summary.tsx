@@ -3,10 +3,11 @@
 import { Check, LoaderCircle } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
-import { useId, useState, type ReactElement } from "react"
+import { useId, useState, type ReactElement, type ReactNode } from "react"
 import { OfferCountdown } from "@/components/offer-countdown"
 import { PaidPlanButton } from "@/components/paid-plan-button"
 import type { StudioPlan } from "@/lib/backend/plans"
+import { founderPassArtwork } from "@/lib/founder-invitation"
 import {
   getPrice,
   manilaDeadline,
@@ -47,9 +48,9 @@ function Benefits({
   heading: string
 }): ReactElement {
   return (
-    <div className="mt-5 border-t border-black/10 pt-4">
+    <div className="mt-4 border-t border-black/10 pt-3">
       <h3 className="font-semibold">{heading}</h3>
-      <ul className="mt-3 space-y-2">
+      <ul className="mt-2.5 space-y-1.5">
         {planFeatures[tier].map((feature) => (
           <li
             key={feature}
@@ -89,9 +90,11 @@ function OfferTerms({
 export function StudioPlanSummary({
   membership,
   failed,
+  cardAction,
 }: {
   membership: Membership | null
   failed: boolean
+  cardAction?: ReactNode
 }): ReactElement {
   const [selected, setSelected] = useState<PaidTier>("pro")
   const tierGroup = useId()
@@ -120,17 +123,59 @@ export function StudioPlanSummary({
   }
 
   const { plan, pricing } = membership
+  const available = Math.max(0, plan.allowance - plan.used - plan.reserved)
+  if (plan.founderPassExpiresAt) {
+    return (
+      <div className="w-[min(25rem,calc(100vw-1.5rem))] p-2">
+        <Image
+          src={founderPassArtwork}
+          alt="WearThatFit Founder Pass · 30 days of Pro"
+          width={1440}
+          height={516}
+          loading="eager"
+          unoptimized
+          className="h-auto w-full rounded-2xl"
+        />
+        <div className="px-4 pt-4 pb-3">
+          <h2 className="text-xl font-semibold tracking-tight">
+            Your Founder Pass
+          </h2>
+          {cardAction}
+          <p className="mt-1 text-sm text-neutral-600">
+            Pro access until{" "}
+            <time dateTime={plan.founderPassExpiresAt}>
+              {manilaDeadline(plan.founderPassExpiresAt)}
+            </time>
+            .
+          </p>
+          <div className="mt-4 border-t border-black/10 pt-3">
+            <p className="text-sm font-semibold tabular-nums">
+              {available.toLocaleString()} of {plan.allowance.toLocaleString()}{" "}
+              scans available
+            </p>
+            <p className="mt-1 text-xs text-neutral-600">
+              No charge or automatic renewal.
+            </p>
+          </div>
+          {failed && (
+            <p role="status" className="mt-2 text-xs text-amber-800">
+              Reconnecting to refresh your plan details.
+            </p>
+          )}
+        </div>
+      </div>
+    )
+  }
   const isFree = plan.billingTier === "free"
   const nextTier = isFree ? selected : "influencer"
   const highestTier = plan.tier === "influencer"
-  const available = Math.max(0, plan.allowance - plan.used - plan.reserved)
   const promotional =
     plan.canUseLaunchOffer && pricing.offerActive && Boolean(pricing.endsAt)
   const price = getPrice(nextTier, pricing.currency, promotional)
 
   return (
-    <div className="grid w-[min(48rem,calc(100vw-1.5rem))] sm:grid-cols-2">
-      <div className="relative h-36 overflow-hidden bg-neutral-200 sm:h-auto">
+    <div className="grid w-[min(44rem,calc(100vw-1.5rem))] sm:grid-cols-2">
+      <div className="relative h-28 overflow-hidden bg-neutral-200 sm:h-auto">
         {(isFree ? paidTiers : (["influencer"] as const)).map((tier) => (
           <Image
             key={tier}
@@ -138,7 +183,7 @@ export function StudioPlanSummary({
             alt={artwork[tier].alt}
             aria-hidden={tier !== nextTier}
             fill
-            sizes="(max-width: 639px) 100vw, 384px"
+            sizes="(max-width: 639px) 100vw, 352px"
             className={
               "object-cover object-[center_32%] motion-safe:transition-opacity motion-safe:duration-300 sm:object-center " +
               (tier === "pro" || tier === nextTier
@@ -148,15 +193,7 @@ export function StudioPlanSummary({
           />
         ))}
       </div>
-      <div className="min-w-0 px-6 py-6 sm:pt-11 lg:px-8">
-        {plan.founderPassExpiresAt && (
-          <p className="mb-4 text-sm leading-relaxed">
-            <strong>Founder Pass</strong> · Pro until {manilaDeadline(plan.founderPassExpiresAt)}.
-            <span className="block text-xs text-neutral-600">
-              {available.toLocaleString()} of {plan.allowance.toLocaleString()} scans available. No charge or automatic renewal.
-            </span>
-          </p>
-        )}
+      <div className="min-w-0 px-5 py-4 sm:pt-10 sm:pb-5 lg:px-6">
         {isFree ? (
           <>
             <fieldset
@@ -229,6 +266,7 @@ export function StudioPlanSummary({
             <h2 className="mt-1 text-4xl font-semibold tracking-[-0.055em]">
               {tierNames[plan.tier]}
             </h2>
+            {cardAction}
             <div className="mt-5 text-sm">
               <p className="font-semibold tabular-nums">
                 {available.toLocaleString()} of{" "}
