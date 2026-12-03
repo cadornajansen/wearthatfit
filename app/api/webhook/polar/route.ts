@@ -91,6 +91,7 @@ export async function POST(request: Request): Promise<Response> {
         ends_at: endsAt,
         tier,
         subscription_id: order.subscription_id,
+        welcome_eligible: order.billing_reason === "subscription_create",
         effective_at:
           order.billing_reason === "subscription_update"
             ? order.created_at

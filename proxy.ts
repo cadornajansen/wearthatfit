@@ -2,6 +2,21 @@ import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  if (
+    request.nextUrl.pathname === "/studio" &&
+    request.nextUrl.searchParams.has("customer_session_token")
+  ) {
+    const clean = request.nextUrl.clone()
+    clean.searchParams.delete("customer_session_token")
+    clean.searchParams.set("checkout", "returned")
+    return NextResponse.redirect(clean, {
+      status: 303,
+      headers: {
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+      },
+    })
+  }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
   let response = NextResponse.next({ request })

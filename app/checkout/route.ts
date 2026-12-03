@@ -90,7 +90,7 @@ export async function POST(request: Request): Promise<Response> {
         discount_id: discount,
         allow_discount_codes: false,
         allow_trial: false,
-        success_url: origin + "/studio",
+        success_url: origin + `/studio?checkout=returned&tier=${tier}`,
         return_url: origin + "/pricing",
       })
       if (

@@ -121,7 +121,7 @@ export async function upgradeCheckout(
     external_customer_id: owner,
     allow_discount_codes: false,
     allow_trial: false,
-    success_url: origin + "/studio",
+    success_url: origin + "/studio?checkout=returned&tier=influencer",
     return_url: origin + "/pricing",
     metadata: {
       paid_subscription: subscription.id,
