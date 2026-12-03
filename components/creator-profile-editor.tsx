@@ -1,10 +1,16 @@
 "use client"
+import { Pencil, SlidersHorizontal } from "lucide-react"
+import Link from "next/link"
 import { useStudioServices } from "@/components/studio-services"
 import { useState, type FormEvent, type ReactElement } from "react"
 import { useRouter } from "next/navigation"
 import { message } from "@/lib/studio-client"
 import type { ProfileFields } from "@/lib/backend/types"
-export function CreatorProfileEditor({
+
+const profileAction =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border px-4 text-sm leading-none font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 motion-safe:transition-colors"
+
+export function CreatorProfileActions({
   profile,
   initiallyOpen,
 }: {
@@ -17,25 +23,45 @@ export function CreatorProfileEditor({
     setEditing(false)
     if (initiallyOpen) router.replace("/u/" + profile.handle, { scroll: false })
   }
-  return editing ? (
-    <div className="mt-6 border-t border-black/10 pt-2">
-      <ProfileForm
-        profile={profile}
-        onCancel={cancel}
-        onSaved={(handle) => {
-          setEditing(false)
-          router.replace("/u/" + handle)
-          router.refresh()
-        }}
-      />
-    </div>
-  ) : (
-    <button
-      className="mt-5 rounded-full bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white"
-      onClick={() => setEditing(true)}
-    >
-      Edit profile
-    </button>
+  return (
+    <>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-expanded={editing}
+          aria-controls={editing ? "profile-editor" : undefined}
+          onClick={() => editing ? cancel() : setEditing(true)}
+          className={
+            profileAction +
+            " border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-700"
+          }
+        >
+          <Pencil size={15} aria-hidden /> Edit profile
+        </button>
+        <Link
+          href="/creator"
+          className={
+            profileAction +
+            " border-black/15 bg-white text-neutral-900 hover:border-black/30 hover:bg-neutral-50"
+          }
+        >
+          <SlidersHorizontal size={15} aria-hidden /> Creator tools
+        </Link>
+      </div>
+      {editing && (
+        <div id="profile-editor" className="mt-6 border-t border-black/10 pt-2">
+          <ProfileForm
+            profile={profile}
+            onCancel={cancel}
+            onSaved={(handle) => {
+              setEditing(false)
+              router.replace("/u/" + handle)
+              router.refresh()
+            }}
+          />
+        </div>
+      )}
+    </>
   )
 }
 

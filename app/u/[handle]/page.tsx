@@ -1,4 +1,4 @@
-import { CreatorProfileEditor } from "@/components/creator-profile-editor"
+import { CreatorProfileActions } from "@/components/creator-profile-editor"
 import { MemberBadge } from "@/components/member-badge"
 import { memberLevel } from "@/lib/member-card"
 import { viewer } from "@/lib/backend/auth"
@@ -95,15 +95,7 @@ export default async function Profile({
             </p>
           )}
           {owner && (
-            <Link
-              href="/creator"
-              className="mt-4 inline-block text-sm font-medium text-blue-700 underline"
-            >
-              Creator tools
-            </Link>
-          )}
-          {owner && (
-            <CreatorProfileEditor
+            <CreatorProfileActions
               key={handle + String(edit)}
               initiallyOpen={edit}
               profile={{

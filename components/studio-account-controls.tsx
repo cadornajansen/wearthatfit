@@ -18,7 +18,8 @@ import type { StudioPlan } from "@/lib/backend/plans"
 import { manilaDeadline, type RegionalPricing } from "@/lib/pricing"
 import { readResponse } from "@/lib/studio-client"
 import { playStudioSound } from "@/lib/studio-sound"
-import { memberLevel } from "@/lib/member-card"
+import { memberLevel, memberLevelNames } from "@/lib/member-card"
+import { MemberBadge } from "@/components/member-badge"
 import { MemberCardShare } from "@/components/member-card"
 
 type Profile = Pick<StudioData, "handle" | "displayName" | "avatarId">
@@ -35,6 +36,7 @@ export function StudioAccountControls({
   const [failed, setFailed] = useState(false)
   const refreshPlan = useRef<() => void>(() => {})
   const membership = result?.handle === handle ? result : null
+  const level = membership && memberLevel(membership.plan)
   const isFree = membership?.plan.tier === "free"
 
   useEffect(() => {
@@ -130,11 +132,23 @@ export function StudioAccountControls({
       />
       <Popover.Root>
         <Popover.Trigger
-          aria-label="Open profile options"
+          aria-label={
+            level
+              ? `Open profile options, ${memberLevelNames[level]} member`
+              : "Open profile options"
+          }
           onClick={() => playStudioSound("open")}
           className="inline-flex min-h-10 items-center gap-1 rounded-full px-1 hover:bg-white/10 focus-visible:outline-2"
         >
-          {avatar}
+          <span className="relative shrink-0" aria-hidden="true">
+            {avatar}
+            {level && (
+              <MemberBadge
+                level={level}
+                className="pointer-events-none absolute -right-0.5 -bottom-0.5 size-4 rounded-full bg-[#252624] p-px"
+              />
+            )}
+          </span>
           <ChevronDown size={13} aria-hidden="true" />
         </Popover.Trigger>
         <Popover.Portal>
@@ -148,9 +162,12 @@ export function StudioAccountControls({
                 className="flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-white/5"
               >
                 {avatar}
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold">
-                    {displayName}
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-sm font-semibold">
+                    <span className="min-w-0 truncate">
+                      {displayName || handle}
+                    </span>
+                    {level && <MemberBadge level={level} className="size-4" />}
                   </span>
                   <span className="block truncate text-xs text-neutral-300">
                     @{handle}
