@@ -42,7 +42,10 @@ export default async function Wardrobe({
     tab === "All" && data.wardrobe.length > 0 && !data.wardrobeOnboardingPending
   const upgrade =
     rails && (tab === "All" || tab === "Queue")
-      ? await loadWardrobeUpgrade(user.id)
+      ? await loadWardrobeUpgrade(
+          user.id,
+          tab === "Queue" ? data.wardrobe : undefined
+        )
       : null
   const db = database()
   let posts: PublicPost[] = []

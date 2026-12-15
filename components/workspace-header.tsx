@@ -44,7 +44,7 @@ export function WorkspaceHeader({
           className={`border-b border-[#111210] bg-linear-to-br from-[#363735] via-[#232422] to-[#191a19] text-[#fafaf7] shadow-[inset_0_1px_0_#5c5d59,inset_0_-2px_1px_#111210] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-in-out ${headerHidden ? "-translate-y-full" : ""}`}
         >
           <div className="mx-auto grid max-w-[94rem] grid-cols-[1fr_auto] items-center px-3 py-1 sm:h-16 sm:grid-cols-[1fr_auto_1fr] sm:px-4 sm:py-0 md:px-8 lg:px-14">
-            <div className="flex min-w-0 items-center gap-1">
+            <div className="@container/brand flex min-w-0 items-center gap-1">
               <MobileMenu studio>
                 <nav aria-label="Studio navigation" className="grid">
                   {studioLinks.map(([label, href, icon]) => (
@@ -72,7 +72,7 @@ export function WorkspaceHeader({
                 >
                   <path d="M 256 256 L 128 256 L 0 128 L 128 128 Z M 256 128 L 128 128 L 0 0 L 128 0 Z" />
                 </svg>
-                <span className="text-[1.38rem] leading-none font-semibold tracking-[-0.07em]">
+                <span className="hidden text-[1.38rem] leading-none font-semibold tracking-[-0.07em] sm:@[9rem]/brand:block @[12rem]/brand:block">
                   {siteName}
                 </span>
               </Link>
