@@ -88,6 +88,59 @@ Set the reservation amounts using the chosen models' upper-bound costs. Reserve 
 
 Run `pnpm dev` for the web app. Run `pnpm worker` in a separate terminal using Node 24 with the same environment. Deploy that command as a long-running worker in production. The jobs table is the durable queue. Claims use a row lock and skip work already taken. An interrupted paid request is marked failed after its lease expires instead of being silently billed again.
 
+## Wardrobe side views
+
+`pnpm dev` shows the hanging rails with paired artwork for the six starter
+pieces and 18 older catalog pieces. Other pieces use their angled fronts
+until previews are available. Set `WARDROBE_RAILS=true` on the web
+server to show this view outside development. The rails alone send no photos
+for generation.
+
+For the demo, set `WARDROBE_SIDE_OWNER_ID` to the same private profile UUID
+on the web server and worker. Without it generation stays off. Only that
+account can enable side views and send cutouts for processing. Keep the ID
+server-side. Rail browsing is available to everyone with a wardrobe.
+
+To enable personal side views in production, use this rollout order.
+
+1. Apply `20261214160000_wardrobe_sides.sql` and deploy the updated web app
+   and worker. The migration claims a hanger job in the same transaction
+   that reserves it, keeping it out of the queue for older scan workers.
+2. Set the same positive whole numbers on the web server and worker for
+   `AI_SIDE_PREVIEW_DAILY_LIMIT` (attempts per account per UTC day),
+   `AI_SIDE_PREVIEW_MAX_CENTS` (reserve enough for one transparent 1536×1024
+   image edit and one comparison of the original with the two views), and
+   `AI_DAILY_BUDGET_CENTS` (shared across all AI work).
+   Keep the per-piece amount within the daily budget.
+   Check actual provider spend against the reservation. Users spend no scans.
+3. Set `WARDROBE_SIDE_VIEWS=true` on the long-running `pnpm worker`, then
+   on the web server. Keep the worker running even when the web app uses
+   Vercel. Only the worker looks for missing side images after a tab closes.
+
+For local use against the linked project, run `pnpm worker --hangers` in a
+separate terminal alongside `pnpm dev`. This mode handles only hanger jobs
+and their cleanup. Keep it running until Wardrobe → Queue is complete.
+
+After a person agrees, the worker looks for saved cutouts without hanging
+views, including future saves. It keeps the original image for Studio. Each
+private WebP contains two 720×720 frames, front on the left and side on the
+right, with the hanger hook centered 14px from the top.
+It processes one piece per account at a time. It checks
+permission before sending each request to OpenAI. Turning off side views stops
+new requests. A request already sent may still incur costs. Failed pieces
+require an explicit retry in Queue. Reaching a daily cap defers remaining pieces.
+
+To pause generation globally, turn off `WARDROBE_SIDE_VIEWS` on every worker
+before disabling it on the web server. This keeps the off switch available
+while any worker can still send requests.
+Keep the migration and updated worker in place. Private side images live in
+the `studio` bucket under `<owner>/garment_side/`. Include this folder when
+erasing an account's stored files. Archiving a piece preserves its side image
+for restoration. The enabled worker clears files from unsuccessful attempts.
+
+Run `node --test scripts/side-views.test.ts` for offline checks and
+`supabase/tests/wardrobe_sides.sql` on a disposable migrated database.
+
 ## Data relationships
 
 A Google account has one public profile and a private wardrobe. Each saved outfit references one top and one pair of pants through outfit items. A Mood references an outfit and adds palette, silhouette and styling notes. Publishing snapshots an outfit or Mood and its approved cover into a post. A remix remembers its source post, and a published remix links back to it. Bookmarks are private account-to-post links.

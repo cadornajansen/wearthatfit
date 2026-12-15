@@ -1,30 +1,125 @@
 "use client"
 
-import { useEffect, type ReactElement } from "react"
+import { useEffect, useState, type ReactElement } from "react"
 import { useRouter } from "next/navigation"
 import { Inbox, LoaderCircle } from "lucide-react"
 import { GarmentReview } from "@/components/garment-review"
+import {
+  preparingSideViews,
+  updateSideViews,
+} from "@/components/wardrobe-upgrade"
+import { message } from "@/lib/studio-client"
 import type { StudioJob } from "@/lib/backend/types"
+import type { WardrobeUpgradeStatus } from "@/lib/backend/wardrobe-upgrade"
 
-export function WardrobeQueue({ jobs }: { jobs: StudioJob[] }): ReactElement {
+type QueueProps = {
+  jobs: StudioJob[]
+  upgrade?: WardrobeUpgradeStatus | null
+}
+
+export function WardrobeQueue({ jobs, upgrade }: QueueProps): ReactElement {
   const router = useRouter()
-  const processing = jobs.some(
-    (job) => job.status === "queued" || job.status === "running"
-  )
+  const processing =
+    preparingSideViews(upgrade) ||
+    jobs.some((job) => job.status === "queued" || job.status === "running")
   useEffect(() => {
     if (!processing) return
-    const timer = window.setInterval(() => router.refresh(), 4000)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) router.refresh()
+    }, 4000)
     return () => window.clearInterval(timer)
   }, [processing, router])
 
-  return <QueueContents jobs={jobs} onFinish={() => router.refresh()} />
+  return (
+    <QueueContents
+      jobs={jobs}
+      upgrade={upgrade}
+      onFinish={() => router.refresh()}
+    />
+  )
+}
+
+function SideViewProgress({
+  status,
+  onFinish,
+}: {
+  status: WardrobeUpgradeStatus
+  onFinish: () => void
+}): ReactElement {
+  const [retrying, setRetrying] = useState("")
+  const [error, setError] = useState("")
+  async function retry(job: string): Promise<void> {
+    setRetrying(job)
+    setError("")
+    try {
+      await updateSideViews(status.owner, { action: "retry", job })
+      onFinish()
+    } catch (cause) {
+      setError(message(cause))
+    } finally {
+      setRetrying("")
+    }
+  }
+  return (
+    <section className="max-w-2xl">
+      <h2
+        aria-live="polite"
+        className="mb-2 text-xl font-semibold tracking-tight"
+      >
+        {status.ready} of {status.total} side views ready
+      </h2>
+      <progress
+        aria-label="Side views ready"
+        max={status.total}
+        value={status.ready}
+        className="block h-1.5 w-full overflow-hidden rounded-full accent-[#245be0]"
+      />
+      {preparingSideViews(status) && (
+        <p className="mt-2 text-sm text-neutral-600">
+          You can leave this page. We’ll keep working through your pieces in the
+          background.
+        </p>
+      )}
+      {status.failed.length > 0 && (
+        <>
+          <h3 className="mt-4 text-sm font-semibold">
+            Couldn’t create a side view
+          </h3>
+          <ul className="divide-y divide-black/8">
+            {status.failed.map(({ id, name }) => (
+              <li
+                key={id}
+                className="flex items-center justify-between gap-2 py-1 text-sm"
+              >
+                <span className="min-w-0 break-words">{name}</span>
+                <button
+                  type="button"
+                  disabled={!!retrying}
+                  onClick={() => void retry(id)}
+                  aria-label={`Retry side view for ${name}`}
+                  className="min-h-11 shrink-0 rounded-lg px-3 font-medium text-[#244fa9] hover:bg-black/5 focus-visible:outline-2 disabled:opacity-60"
+                >
+                  {retrying === id ? "Retrying…" : "Retry"}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {error && (
+            <p role="alert" className="mt-2 text-sm text-red-800">
+              {error}
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  )
 }
 
 export function QueueContents({
   jobs,
+  upgrade,
   onFinish,
-}: {
-  jobs: StudioJob[]
+}: QueueProps & {
   onFinish: () => void
 }): ReactElement {
   const pending = jobs.filter(
@@ -38,7 +133,8 @@ export function QueueContents({
     (job) => job.status === "failed" && !job.reviewed_at
   )
   const processing = pending.length > 0
-  if (!ready.length && !processing && !failed.length)
+  const showSides = upgrade?.enabled && upgrade.total > 0
+  if (!ready.length && !processing && !failed.length && !showSides)
     return (
       <section className="grid max-w-xl justify-items-center gap-2 rounded-2xl border border-black/8 bg-white px-5 py-12 text-center">
         <Inbox aria-hidden="true" className="mb-1 text-neutral-500" />
@@ -50,6 +146,7 @@ export function QueueContents({
     )
   return (
     <div className="grid max-w-5xl gap-8">
+      {showSides && <SideViewProgress status={upgrade} onFinish={onFinish} />}
       {ready.length > 0 && (
         <section>
           <h2 className="mb-3 text-xl font-semibold tracking-tight">

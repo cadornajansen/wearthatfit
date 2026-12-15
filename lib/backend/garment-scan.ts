@@ -224,10 +224,110 @@ export async function centeredCutout(input: Buffer): Promise<Buffer | null> {
     .toBuffer()
 }
 
+const frameSize = 720
+const hookTop = 14
+
+export async function packHangingViews(input: Buffer): Promise<Buffer> {
+  const { data, info } = await sharp(input, { limitInputPixels: 32_000_000 })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const { width, height, channels } = info
+  const invalid = new PhotoIssue(
+    "We couldn't isolate both hanging views. Try again."
+  )
+  const visible = (x: number, y: number): boolean =>
+    data[(y * width + x + 1) * channels - 1] >= 48
+  // Image edits sometimes place a wider front view slightly across the midpoint.
+  // Find the closest clear vertical gap before separating the two garments.
+  const columns = new Uint32Array(width)
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) if (visible(x, y)) columns[x]++
+  const middle = Math.floor(width / 2)
+  let split = -1
+  for (let offset = 0; offset < width * 0.18 && split < 0; offset++)
+    for (const x of [middle - offset, middle + offset]) {
+      if (!columns[x] && !columns[x - 1] && !columns[x + 1]) {
+        split = x
+        break
+      }
+    }
+  if (split < 0) throw invalid
+
+  async function frame(
+    start: number,
+    end: number,
+    origin: number
+  ): Promise<{ input: Buffer; left: number; top: number }> {
+    let left = end,
+      right = -1,
+      top = height,
+      bottom = -1,
+      solid = 0
+    for (let y = 0; y < height; y++)
+      for (let x = start; x < end; x++) {
+        if (!visible(x, y)) continue
+        left = Math.min(left, x)
+        right = Math.max(right, x)
+        top = Math.min(top, y)
+        bottom = Math.max(bottom, y)
+        if (data[(y * width + x + 1) * channels - 1] >= 180) solid++
+      }
+    const w = right - left + 1
+    const h = bottom - top + 1
+    if (
+      w < 16 ||
+      h < height * 0.35 ||
+      solid < width * height * 0.005 ||
+      solid > w * h * 0.96
+    )
+      throw invalid
+    // Anchor the hook rather than the garment's center. Side views can have
+    // most of their fabric to one side, especially when a hood hangs back.
+    let first = right,
+      last = left
+    for (let y = top; y < top + h * 0.02; y++)
+      for (let x = left; x <= right; x++)
+        if (visible(x, y)) {
+          first = Math.min(first, x)
+          last = Math.max(last, x)
+        }
+    const hook = (first + last + 1) / 2 - left
+    const resized = await sharp(input)
+      .extract({ left, top, width: w, height: h })
+      .resize(frameSize, frameSize - hookTop - 2, { fit: "inside" })
+      .png()
+      .toBuffer({ resolveWithObject: true })
+    const offset = Math.round(frameSize / 2 - (hook * resized.info.width) / w)
+    return {
+      input: resized.data,
+      left:
+        origin + Math.max(0, Math.min(frameSize - resized.info.width, offset)),
+      top: hookTop,
+    }
+  }
+  const frames = await Promise.all([
+    frame(0, split, 0),
+    frame(split, width, frameSize),
+  ])
+  return sharp({
+    create: {
+      width: frameSize * 2,
+      height: frameSize,
+      channels: 4,
+      background: "#00000000",
+    },
+  })
+    .composite(frames)
+    .webp({ quality: 92, alphaQuality: 100 })
+    .toBuffer()
+}
+
 export async function edit(
   images: Buffer[],
   prompt: string,
-  transparent = false
+  transparent = false,
+  size: "1024x1024" | "1536x1024" = "1024x1024"
 ): Promise<Buffer> {
   const form = new FormData()
   form.set(
@@ -241,7 +341,7 @@ export async function edit(
     form.set("output_format", "png")
   }
   form.set("prompt", prompt)
-  form.set("size", "1024x1024")
+  form.set("size", size)
   form.set("quality", "low")
   form.set("n", "1")
   for (const [index, img] of images.entries())
@@ -254,6 +354,42 @@ export async function edit(
   if (typeof result.data?.[0]?.b64_json !== "string")
     throw new Error("Missing output image")
   return Buffer.from(result.data[0].b64_json, "base64")
+}
+
+export async function makeHangingViews(
+  front: Buffer,
+  checkPermission: () => Promise<void>
+): Promise<Buffer> {
+  await checkPermission()
+  const image = await edit(
+    [front],
+    [
+      "Photograph two matching product views of the same clothing item, one per half of a wide transparent canvas. Left half: a straight-on front view. Right half: a narrow, strict 90-degree side profile with the front facing right. Center each item in its half with a clear transparent gutter between them.",
+      "In BOTH views the garment hangs from the same realistic warm dark brown wooden hanger with a fine upright silver question-mark hook attached to its center. Show the entire hook above the garment, aligned at the horizontal center of each half. For pants and shorts use matching dark wooden clip hangers with two clips gripping each waistband.",
+      "Let the fabric drape straight down with gravity. Sleeves hang at the sides of the body. Hoods rest back naturally. In the side view, the legs of pants or shorts overlap with the outside seam toward the camera.",
+      "Preserve the reference's fabric, color, length, proportions, pockets, seams and visible details. No invented logos, writing or decorations.",
+      "Keep both pieces upright at the same scale. Include every detail from the top curve of the hook to the hem. Leave transparent margins. No rod, labels, text overlay, people, mannequins, scenery, cast shadows or extra garments.",
+    ].join(" "),
+    true,
+    "1536x1024"
+  )
+  const pair = await packHangingViews(image)
+  await checkPermission()
+  const [quality] = await classify(
+    [front, pair],
+    [
+      question(
+        "quality",
+        "Image 1 is the original garment. Image 2 must show exactly two complete, separate views of that same garment hanging naturally: front on the left, narrow right-facing profile on the right. Both must have matching wooden hangers with visible upright metal hooks and, for bottoms, clips. Do both views match the original in color, length, design, material and visible details? Allow details hidden in profile. Reject wrong angles, changed designs, missing hangers, cropping, a rail, people, mannequins, unwanted items, text overlays or scenery.",
+        ["Accept", "Reject"]
+      ),
+    ]
+  )
+  if (quality !== "Accept")
+    throw new PhotoIssue(
+      "The hanging views didn't match this piece. Try again."
+    )
+  return pair
 }
 
 export async function extractGarments(

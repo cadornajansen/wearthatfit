@@ -12,14 +12,43 @@ import { message, studioAction } from "@/lib/studio-client"
 import { readSavedFits, type Fit, type Garment } from "@/lib/studio-wardrobe"
 import type { StudioData } from "@/lib/backend/types"
 
+type UploadProps = { data: StudioData; startWithUpload: boolean }
+
+export function WardrobeUploader({
+  data,
+  startWithUpload,
+}: UploadProps): ReactElement {
+  const router = useRouter()
+  useEffect(() => {
+    if (!startWithUpload) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete("start")
+    router.replace(url.pathname + url.search + url.hash, { scroll: false })
+  }, [router, startWithUpload])
+
+  return (
+    <StudioAddItem
+      initiallyOpen={startWithUpload}
+      idleLabel={data.wardrobe.length ? "Add item" : "Upload my first photo"}
+      userId={data.userId}
+      uploadTermsAccepted={data.uploadTermsAccepted}
+      resumeJob={data.jobs.find(
+        (job) =>
+          job.kind === "extract" && !job.reviewed_at && job.status !== "failed"
+      )}
+      onAdd={() => router.refresh()}
+    />
+  )
+}
+
 export function StudioLibrary({
   data,
   favoritesOnly,
   startWithUpload,
-}: {
-  data: StudioData
+  rails,
+}: UploadProps & {
   favoritesOnly: boolean
-  startWithUpload: boolean
+  rails: boolean
 }): ReactElement {
   const starter = useWardrobeStart()
   const empty = data.wardrobe.length === 0
@@ -28,13 +57,6 @@ export function StudioLibrary({
     [legacy, setLegacy] = useState<Fit[]>([]),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("")
-  useEffect(() => {
-    if (!startWithUpload) return
-    const url = new URL(window.location.href)
-    url.searchParams.delete("start")
-    router.replace(url.pathname + url.search + url.hash, { scroll: false })
-  }, [router, startWithUpload])
-
   useEffect(() => {
     function readDevice() {
       try {
@@ -87,26 +109,17 @@ export function StudioLibrary({
     }
   }
   return (
-    <div className="grid gap-8">
-      {!favoritesOnly && (
+    <div className="grid min-w-0 grid-cols-1 gap-8">
+      {!favoritesOnly && (empty || data.wardrobeOnboardingPending) && (
         <WardrobeStartPanel empty={empty}>
           <WardrobeStartChoices
             starter={starter}
             showSamples={empty && data.canImportStarterSamples}
             uploadButton={
               !data.wardrobeOnboardingPending ? (
-                <StudioAddItem
-                  initiallyOpen={startWithUpload}
-                  idleLabel={empty ? "Upload my first photo" : "Add item"}
-                  userId={data.userId}
-                  uploadTermsAccepted={data.uploadTermsAccepted}
-                  resumeJob={data.jobs.find(
-                    (job) =>
-                      job.kind === "extract" &&
-                      !job.reviewed_at &&
-                      job.status !== "failed"
-                  )}
-                  onAdd={() => router.refresh()}
+                <WardrobeUploader
+                  data={data}
+                  startWithUpload={startWithUpload}
                 />
               ) : undefined
             }
@@ -114,7 +127,11 @@ export function StudioLibrary({
         </WardrobeStartPanel>
       )}
       {(favoritesOnly || !empty || data.saved.length > 0) && (
-        <WardrobeCollection data={data} favoritesOnly={favoritesOnly} />
+        <WardrobeCollection
+          data={data}
+          favoritesOnly={favoritesOnly}
+          rails={rails}
+        />
       )}
       {!favoritesOnly &&
         photos.map((piece) => (
@@ -145,7 +162,6 @@ export function StudioLibrary({
         </button>
       )}
       <p role="status">{notice}</p>
-
     </div>
   )
 }

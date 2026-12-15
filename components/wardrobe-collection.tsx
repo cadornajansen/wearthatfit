@@ -2,7 +2,15 @@
 import { useStudioServices } from "@/components/studio-services"
 import { DialogSurface } from "@/components/ui/dialog"
 import { Dialog } from "@base-ui/react/dialog"
-import { Heart, Pencil, X, Trash2 } from "lucide-react"
+import {
+  Heart,
+  Pencil,
+  X,
+  Trash2,
+  LayoutGrid,
+  GalleryHorizontal,
+} from "lucide-react"
+import { motion, useReducedMotion } from "motion/react"
 import { useRouter } from "next/navigation"
 import {
   useId,
@@ -12,9 +20,10 @@ import {
   type ReactElement,
 } from "react"
 import { GarmentArt } from "@/components/studio-rack"
+import { WardrobeRail } from "@/components/wardrobe-rail"
 import { OutfitTools } from "@/components/outfit-tools"
-import { WardrobeIcon, type WardrobeIconName } from "@/components/wardrobe-icon"
-import { studioAction, message } from "@/lib/studio-client"
+import { WardrobeIcon } from "@/components/wardrobe-icon"
+import { message } from "@/lib/studio-client"
 import type { Garment } from "@/lib/studio-wardrobe"
 import type { SavedOutfit, StudioData, StudioJob } from "@/lib/backend/types"
 
@@ -44,15 +53,16 @@ const iconButton =
 const reveal =
   "[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 motion-safe:transition-opacity"
 
-function WardrobeCard({
+function FavoriteButton({
   item,
-  onEdit,
   onUnfavorite,
+  rail,
 }: {
   item: Item
-  onEdit: (item: Item, trigger: HTMLButtonElement) => void
   onUnfavorite: (id: string) => void
+  rail?: boolean
 }): ReactElement {
+  const { studioAction } = useStudioServices()
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState("")
@@ -73,6 +83,44 @@ function WardrobeCard({
     })
   }
   return (
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        aria-label={"Favorite " + name}
+        aria-pressed={Boolean(item.favorite)}
+        onClick={toggle}
+        className={
+          rail
+            ? "grid size-10 place-items-center rounded-full text-neutral-700 hover:bg-black/5 focus-visible:outline-2"
+            : iconButton + " " + (item.favorite ? "" : reveal)
+        }
+      >
+        <Heart size={16} fill={item.favorite ? "currentColor" : "none"} />
+      </button>
+      {error && (
+        <p
+          role="alert"
+          className="absolute top-full right-0 z-10 min-w-40 rounded-md bg-white p-2 text-sm text-red-800 shadow"
+        >
+          {error}
+        </p>
+      )}
+    </>
+  )
+}
+
+function WardrobeCard({
+  item,
+  onEdit,
+  onUnfavorite,
+}: {
+  item: Item
+  onEdit: (item: Item, trigger: HTMLButtonElement) => void
+  onUnfavorite: (id: string) => void
+}): ReactElement {
+  const name = itemName(item)
+  return (
     <li className="group relative min-w-0">
       <button
         type="button"
@@ -91,16 +139,7 @@ function WardrobeCard({
         </span>
       </button>
       <div className="absolute top-2 right-2 flex gap-1">
-        <button
-          type="button"
-          disabled={pending}
-          aria-label={"Favorite " + name}
-          aria-pressed={Boolean(item.favorite)}
-          onClick={toggle}
-          className={iconButton + " " + (item.favorite ? "" : reveal)}
-        >
-          <Heart size={16} fill={item.favorite ? "currentColor" : "none"} />
-        </button>
+        <FavoriteButton item={item} onUnfavorite={onUnfavorite} />
         <button
           type="button"
           aria-label={"Edit " + name}
@@ -111,11 +150,6 @@ function WardrobeCard({
           <Pencil size={15} />
         </button>
       </div>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-red-800">
-          {error}
-        </p>
-      )}
     </li>
   )
 }
@@ -125,12 +159,15 @@ export function ItemEditor({
   jobs,
   initialView,
   onSaved,
+  fromRail,
 }: {
   item: Item
   jobs: StudioJob[]
   initialView?: "share" | "delete"
   onSaved: (removed: boolean) => void
+  fromRail?: boolean
 }): ReactElement {
+  const reduced = useReducedMotion()
   const { studioAction } = useStudioServices()
   const [name, setName] = useState(itemName(item))
   const shareId = useId()
@@ -156,11 +193,17 @@ export function ItemEditor({
   const actionButton =
     "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-3 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
   return (
-    <div className="grid h-[min(29rem,88dvh)] grid-rows-[minmax(0,7fr)_minmax(max-content,3fr)]">
+    <div
+      className={
+        fromRail
+          ? "grid h-[min(42rem,88dvh)] grid-rows-[minmax(0,1fr)_auto]"
+          : "grid h-[min(29rem,88dvh)] grid-rows-[minmax(0,7fr)_minmax(max-content,3fr)]"
+      }
+    >
       <Dialog.Title className="sr-only">
         {itemName(item)} wardrobe editor
       </Dialog.Title>
-      <div className="relative isolate min-h-0 bg-[#f0f0ed]">
+      <div className="relative isolate min-h-0 rounded-t-3xl bg-[#f0f0ed]">
         {"top" in item && (
           <section
             hidden={!sharing}
@@ -173,10 +216,20 @@ export function ItemEditor({
           </section>
         )}
         {!sharing && (
-          <div className="flex size-full items-center justify-center overflow-hidden">
-            <div className="flex aspect-[4/5] h-[95%] max-w-[88%] flex-col items-center justify-center">
-              <Artwork item={item} />
-            </div>
+          <div className="flex size-full items-center justify-center">
+            {fromRail && !("top" in item) ? (
+              <motion.div
+                layoutId={reduced ? undefined : "piece-" + item.id}
+                transition={{ duration: 0.3, ease: "easeOut" }}
+                className="h-[86%] w-[86%] drop-shadow-[0_12px_9px_#30291c20]"
+              >
+                <GarmentArt garment={item} selected className="size-full" />
+              </motion.div>
+            ) : (
+              <div className="flex aspect-[4/5] h-[95%] max-w-[88%] flex-col items-center justify-center">
+                <Artwork item={item} />
+              </div>
+            )}
           </div>
         )}
         <Dialog.Close
@@ -271,11 +324,15 @@ export function ItemEditor({
 export function WardrobeCollection({
   data,
   favoritesOnly,
+  rails = false,
 }: {
   data: StudioData
   favoritesOnly: boolean
+  rails?: boolean
 }): ReactElement {
   const router = useRouter()
+  const [gridView, setGridView] = useState(false)
+  const showRails = rails && !gridView
   const [selected, setSelected] = useState<Item | null>(null)
   const [open, setOpen] = useState(false)
   const returnTo = useRef<HTMLElement | null>(null)
@@ -305,60 +362,110 @@ export function WardrobeCollection({
     setOpen(false)
     router.refresh()
   }
-  const groups: {
-    label: string
-    icon: WardrobeIconName
-    items: Item[]
-    empty: string
-  }[] = [
-    {
-      label: "Saved outfits",
-      icon: "studio",
-      items: data.saved,
-      empty: "Save a fit in Studio to see it here.",
-    },
+  function unfavorited(id: string): void {
+    if (favoritesOnly) nearby(id)?.focus()
+  }
+  const garments = data.wardrobe.filter((g) => !favoritesOnly || g.favorite)
+  const outfits = data.saved.filter((item) => !favoritesOnly || item.favorite)
+  const savedOutfits = {
+    label: "Saved outfits",
+    icon: "studio" as const,
+    items: outfits,
+    empty: "Save a fit in Studio to see it here.",
+  }
+  const categories = [
     {
       label: "Tops",
       icon: "top",
-      items: data.wardrobe.filter((g) => g.slot === "top"),
+      items: garments.filter((g) => g.slot === "top"),
       empty: "Your tops will appear here.",
     },
     {
       label: "Pants",
       icon: "pants",
-      items: data.wardrobe.filter((g) => g.slot === "pants"),
+      items: garments.filter((g) => g.slot === "pants"),
       empty: "Your pants will appear here.",
     },
-  ]
+  ] as const
+  const groups = rails
+    ? [...categories, savedOutfits]
+    : [savedOutfits, ...categories]
+  const firstCategory = groups.find(
+    (group) => !favoritesOnly || group.items.length
+  )
   return (
-    <div ref={grid} className="grid gap-8">
-      {favoritesOnly &&
-        !groups.some((group) => group.items.some((item) => item.favorite)) && (
-          <p className="py-5 text-sm text-neutral-600">
-            Tap the heart on an outfit or piece to keep it here.
-          </p>
-        )}
+    <div ref={grid} className="grid min-w-0 grid-cols-1 gap-8">
+      {favoritesOnly && !garments.length && !outfits.length && (
+        <p className="py-5 text-sm text-neutral-600">
+          Tap the heart on an outfit or piece to keep it here.
+        </p>
+      )}
       {groups.map((group) => {
-        const items = favoritesOnly
-          ? group.items.filter((item) => item.favorite)
-          : group.items
+        const { items } = group
         if (favoritesOnly && !items.length) return null
         return (
-          <section aria-label={group.label} key={group.label}>
-            <h2 className="mb-4 flex items-center gap-2 text-xl font-semibold tracking-tight">
-              <WardrobeIcon name={group.icon} />
-              {group.label}
-            </h2>
-            {items.length ? (
+          <section
+            aria-label={group.label}
+            key={group.label}
+            className="min-w-0"
+          >
+            <div className="mb-4 flex min-h-9 items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+                <WardrobeIcon name={group.icon} />
+                {group.label}
+                {rails && items.length > 0 && (
+                  <span className="ml-1 text-sm font-normal text-neutral-500 tabular-nums">
+                    {items.length}
+                  </span>
+                )}
+              </h2>
+              {rails && garments.length > 0 && group === firstCategory && (
+                <div
+                  role="group"
+                  aria-label="Garment view"
+                  className="inline-flex rounded-full bg-black/[.055] p-1"
+                >
+                  {(["Rail", "Grid"] as const).map((view) => (
+                    <button
+                      type="button"
+                      key={view}
+                      aria-pressed={view === "Grid" ? gridView : !gridView}
+                      onClick={() => setGridView(view === "Grid")}
+                      className="flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-neutral-600 focus-visible:outline-2 aria-pressed:bg-white aria-pressed:text-black aria-pressed:shadow-sm"
+                    >
+                      {view === "Rail" ? (
+                        <GalleryHorizontal size={14} />
+                      ) : (
+                        <LayoutGrid size={14} />
+                      )}
+                      {view}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {items.length && showRails && group.icon !== "studio" ? (
+              <WardrobeRail
+                slot={group.icon}
+                garments={group.items}
+                onEdit={edit}
+                favoriteButton={(piece) => (
+                  <FavoriteButton
+                    key={piece.id}
+                    rail
+                    item={piece}
+                    onUnfavorite={unfavorited}
+                  />
+                )}
+              />
+            ) : items.length ? (
               <ul className="grid grid-cols-2 items-start gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
                 {items.map((item) => (
                   <WardrobeCard
                     key={item.id}
                     item={item}
                     onEdit={edit}
-                    onUnfavorite={(id) => {
-                      if (favoritesOnly) nearby(id)?.focus()
-                    }}
+                    onUnfavorite={unfavorited}
                   />
                 ))}
               </ul>
@@ -375,13 +482,17 @@ export function WardrobeCollection({
           if (!isOpen) setSelected(null)
         }}
       >
-        <WardrobeEditorSurface finalFocus={() => returnTo.current}>
+        <WardrobeEditorSurface
+          finalFocus={() => returnTo.current}
+          fromRail={showRails && !!selected && !("top" in selected)}
+        >
           {selected && (
             <ItemEditor
               key={selected.id}
               item={selected}
               jobs={data.jobs}
               onSaved={saved}
+              fromRail={showRails && !("top" in selected)}
             />
           )}
         </WardrobeEditorSurface>
@@ -393,15 +504,17 @@ export function WardrobeCollection({
 export function WardrobeEditorSurface({
   children,
   finalFocus,
+  fromRail,
 }: {
   children: React.ReactNode
   finalFocus?: Dialog.Popup.Props["finalFocus"]
+  fromRail?: boolean
 }): ReactElement {
   return (
     <DialogSurface
       backdrop="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:transition-opacity motion-safe:duration-200"
       finalFocus={finalFocus}
-      className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(25rem,92vw)] -translate-1/2 overflow-y-auto rounded-3xl bg-[#fafaf8] text-neutral-900 shadow-2xl outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-safe:transition-[scale,opacity] motion-safe:duration-200"
+      className={`fixed top-1/2 left-1/2 z-50 max-h-[90dvh] ${fromRail ? "w-[min(31rem,92vw)]" : "w-[min(25rem,92vw)] overflow-y-auto"} -translate-1/2 rounded-3xl bg-[#fafaf8] text-neutral-900 shadow-2xl outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-safe:transition-[scale,opacity] motion-safe:duration-200`}
     >
       {children}
     </DialogSurface>

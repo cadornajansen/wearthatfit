@@ -16,6 +16,7 @@ export async function GET(
         "id,kind,source_id,outfit_id,status,scan_stage,results,error,reviewed_at"
       )
       .eq("owner_id", user.id)
+      .in("kind", ["extract", "outfit_image"])
       .eq("id", id)
       .maybeSingle()
     if (error) throw error

@@ -48,7 +48,26 @@ export async function storeImage(
       )
     })
   const digest = createHash("sha256").update(buffer).digest("hex")
-  const path = owner + "/" + kind + "/" + digest + ".webp"
+  return saveAsset(owner, kind, digest, buffer)
+}
+
+// Each attempt gets its own path so an interrupted upload can be removed
+// without touching another garment with visually identical fabric.
+export function storeSideImage(
+  owner: string,
+  jobId: string,
+  cutout: Buffer
+): Promise<string> {
+  return saveAsset(owner, "garment_side", jobId, cutout)
+}
+
+async function saveAsset(
+  owner: string,
+  kind: AssetKind | "garment_side",
+  key: string,
+  buffer: Buffer
+): Promise<string> {
+  const path = `${owner}/${kind}/${key}.webp`
   const db = database()
   const uploaded = await db.storage
     .from("studio")

@@ -22,13 +22,15 @@ type GarmentRow = {
   id: string
   catalog_key: string | null
   asset_id: string | null
+  side_asset_id?: string | null
   name: string
   slot: Garment["slot"]
   style: Garment["style"]
 }
 export function asGarment(row: GarmentRow): Garment {
+  const sample = row.catalog_key ? catalogMap.get(row.catalog_key) : undefined
   const art = row.catalog_key
-    ? catalogMap.get(row.catalog_key)?.art
+    ? sample?.art
     : { kind: "photo" as const, src: "/api/media/" + row.asset_id }
   if (!art) throw new Error("Unknown sample garment")
   return {
@@ -39,6 +41,9 @@ export function asGarment(row: GarmentRow): Garment {
     style: row.style,
     slot: row.slot,
     art,
+    hangerSrc:
+      sample?.hangerSrc ??
+      (row.side_asset_id ? "/api/media/" + row.side_asset_id : undefined),
   }
 }
 export async function workspaceProfile(user: User): Promise<WorkspaceProfile> {
@@ -144,7 +149,8 @@ async function loadGarmentRows(owner: string): Promise<GarmentRow[]> {
   for (;;) {
     const query = db
       .from("garments")
-      .select("id,name,slot,style,favorite,archived,catalog_key,asset_id")
+      // asGarment also handles older databases without side_asset_id.
+      .select("*")
       .eq("owner_id", owner)
       .order("name")
       .order("id")
@@ -188,6 +194,7 @@ export async function loadStudio(
         "id,kind,source_id,outfit_id,status,scan_stage,results,error,reviewed_at"
       )
       .eq("owner_id", user.id)
+      .in("kind", ["extract", "outfit_image"])
       .order("created_at", { ascending: false })
       .limit(100),
   ])

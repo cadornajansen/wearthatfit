@@ -2,6 +2,12 @@ import { checked, database } from "./store.ts"
 import { assetBytes, outfitImages, storeImage } from "./images.ts"
 import type { StudioJob } from "./types.ts"
 import { edit, extractGarments, PhotoIssue } from "./garment-scan.ts"
+import {
+  maintainSidePreviews,
+  processSidePreview,
+  reserveNextSidePreview,
+  type SideJob,
+} from "./side-views.ts"
 
 type Job = {
   id: string
@@ -21,6 +27,7 @@ async function work(job: Job) {
     )
     return [{ assetId: await storeImage(job.owner_id, "generated", result) }]
   }
+  if (job.kind !== "extract") throw new Error("Unknown job type")
   const source = await assetBytes(job.owner_id, job.source_id)
   async function reportStage(
     scanStage: NonNullable<StudioJob["scan_stage"]>
@@ -59,10 +66,27 @@ export async function processNextJob(id?: string): Promise<boolean> {
         .select("*")
     : await db.rpc("claim_studio_job")
   const jobs = checked(claim) as Job[]
-  if (!jobs.length) return false
-  const job = jobs[0]
+  if (jobs.length) return processClaimedJob(jobs[0])
+  return id ? false : processNextSidePreview()
+}
+
+export async function processNextSidePreview(): Promise<boolean> {
+  await maintainSidePreviews().catch(() =>
+    console.warn("Side view cleanup will retry.")
+  )
+  const job = await reserveNextSidePreview()
+  return job ? processClaimedJob({ ...job, kind: "side_preview" }) : false
+}
+
+async function processClaimedJob(
+  job: Job | (SideJob & { kind: "side_preview" })
+): Promise<boolean> {
   let update
   try {
+    if (job.kind === "side_preview") {
+      await processSidePreview(job)
+      return true
+    }
     update = { status: "ready", results: await work(job) }
   } catch (error) {
     console.error(
@@ -78,7 +102,7 @@ export async function processNextJob(id?: string): Promise<boolean> {
           : "The image could not be processed. You can start a new request.",
     }
   }
-  const { error } = await db
+  const { error } = await database()
     .from("ai_jobs")
     .update(update)
     .eq("id", job.id)

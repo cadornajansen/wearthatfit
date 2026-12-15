@@ -4,6 +4,7 @@ export type Style = "All" | "Streetwear" | "Formal"
 export type Garment = {
   favorite?: boolean
   archived?: boolean
+  hangerSrc?: string
   id: string
   name: string
   slot: Slot
@@ -69,13 +70,31 @@ const closetPieces = [
   ["side-stripe-pants", "Side-stripe track pants", "pants", "Streetwear"],
 ] as const
 
+const pairedLegacyPieces = new Set([
+  "cobalt-long-sleeve",
+  "knit-polo",
+  "striped-tee",
+  "carpenter-jeans",
+  "pleated-trousers",
+  "taupe-trousers",
+])
+
+function hangerSource(id: string): string {
+  return `/studio/closet/sides/${id}.webp`
+}
+
 export const legacyWardrobe: Garment[] = [
-  ...sheetWardrobe,
+  ...sheetWardrobe.map((piece) =>
+    pairedLegacyPieces.has(piece.id)
+      ? { ...piece, hangerSrc: hangerSource(piece.id) }
+      : piece
+  ),
   ...closetPieces.map(([id, name, slot, style]) => ({
     id,
     name,
     slot,
     style,
+    hangerSrc: hangerSource(id),
     art: { kind: "image" as const, src: `/studio/closet/${id}.webp` },
   })),
 ]
@@ -95,6 +114,7 @@ export const studioWardrobe: Garment[] = starterPieces.map(
     name,
     slot,
     style: "Streetwear",
+    hangerSrc: hangerSource(id),
     art: { kind: "image", src: `/studio/closet/${id}.webp` },
   })
 )

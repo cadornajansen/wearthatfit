@@ -3,7 +3,9 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { WorkspaceHeader } from "@/components/workspace-header"
 import { WardrobeQueue } from "@/components/wardrobe-queue"
-import { StudioLibrary } from "@/components/studio-library"
+import { StudioLibrary, WardrobeUploader } from "@/components/studio-library"
+import { WardrobeUpgrade } from "@/components/wardrobe-upgrade"
+import { loadWardrobeUpgrade } from "@/lib/backend/wardrobe-upgrade"
 import { PostGrid } from "@/components/community-feed"
 import { requireViewer } from "@/lib/backend/auth"
 import { loadStudio, postFields } from "@/lib/backend/studio"
@@ -30,9 +32,18 @@ export default async function Wardrobe({
   const user = await requireViewer(
     query.edit === "profile" ? "/wardrobe?edit=profile" : returnPath
   )
+  const rails =
+    process.env.NODE_ENV === "development" ||
+    process.env.WARDROBE_RAILS === "true"
   const data = await loadStudio(user, null, [])
   if (query.edit === "profile") redirect("/u/" + data.handle + "?edit=profile")
   if (wantsUpload && data.wardrobeOnboardingPending) redirect("/wardrobe")
+  const showUploader =
+    tab === "All" && data.wardrobe.length > 0 && !data.wardrobeOnboardingPending
+  const upgrade =
+    rails && (tab === "All" || tab === "Queue")
+      ? await loadWardrobeUpgrade(user.id)
+      : null
   const db = database()
   let posts: PublicPost[] = []
   if (tab === "Published") {
@@ -73,38 +84,52 @@ export default async function Wardrobe({
         className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:#91928d_transparent] overflow-y-auto overscroll-contain"
       >
         <div className="mx-auto max-w-[94rem] px-4 pt-9 pb-16 sm:px-8 lg:px-14">
-          <h1
-            id="wardrobe-title"
-            className="text-4xl font-semibold tracking-[-0.055em]"
-          >
-            My wardrobe
-          </h1>
-          <nav
-            aria-label="Wardrobe views"
-            className="mt-4 mb-8 flex gap-6 border-b border-black/10"
-          >
-            {tabs.map((t) => (
-              <Link
-                key={t}
-                id={"wardrobe-tab-" + t.toLowerCase()}
-                aria-current={t === tab ? "page" : undefined}
-                href={
-                  t === "All" ? "/wardrobe" : "/wardrobe?tab=" + t.toLowerCase()
-                }
-                scroll={false}
-                className="border-b-2 border-transparent py-3 text-sm font-medium text-neutral-500 hover:text-neutral-900 aria-[current=page]:border-neutral-900 aria-[current=page]:text-neutral-900"
-              >
-                {t}
-              </Link>
-            ))}
-          </nav>
+          <div className="flex items-center justify-between gap-2 max-[380px]:[&_button]:gap-1 max-[380px]:[&_button]:px-2 max-[380px]:[&_button]:text-xs">
+            <h1
+              id="wardrobe-title"
+              className="min-w-0 text-[clamp(1.35rem,6.8vw,2.25rem)] leading-tight font-semibold tracking-[-0.055em]"
+            >
+              My wardrobe
+            </h1>
+            {showUploader && (
+              <WardrobeUploader data={data} startWithUpload={wantsUpload} />
+            )}
+          </div>
+          <div className="mt-4 mb-6 flex flex-wrap items-center justify-between gap-x-4 border-b border-black/10">
+            <nav aria-label="Wardrobe views" className="flex gap-4 sm:gap-6">
+              {tabs.map((t) => (
+                <Link
+                  key={t}
+                  id={"wardrobe-tab-" + t.toLowerCase()}
+                  aria-current={t === tab ? "page" : undefined}
+                  href={
+                    t === "All"
+                      ? "/wardrobe"
+                      : "/wardrobe?tab=" + t.toLowerCase()
+                  }
+                  scroll={false}
+                  className="border-b-2 border-transparent py-3 text-sm font-medium text-neutral-500 hover:text-neutral-900 aria-[current=page]:border-neutral-900 aria-[current=page]:text-neutral-900"
+                >
+                  {t}
+                </Link>
+              ))}
+            </nav>
+            {tab === "All" && upgrade && !data.wardrobeOnboardingPending && (
+              <WardrobeUpgrade
+                key={user.id}
+                status={upgrade}
+                autoOpen={!wantsUpload && !data.setup && data.wardrobe.length > 0}
+              />
+            )}
+          </div>
           {tab === "Queue" ? (
-            <WardrobeQueue jobs={data.jobs} />
+            <WardrobeQueue jobs={data.jobs} upgrade={upgrade} />
           ) : tab === "Published" ? (
             <PostGrid posts={posts} />
           ) : (
             <StudioLibrary
               data={data}
+              rails={rails}
               favoritesOnly={tab === "Favorites"}
               startWithUpload={wantsUpload}
             />
